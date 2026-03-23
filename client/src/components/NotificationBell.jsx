@@ -79,7 +79,7 @@ function NotificationBell({ notifications, unread, onRefresh }) {
                   <p className="notification-title">{notif.title}</p>
                   <p className="notification-message">{notif.message}</p>
                   <span className="notification-time">
-                    {formatTime(notif.createdAt)}
+                    {formatTime(notif.created_at)}
                   </span>
                 </div>
                 {!notif.read && <span className="unread-dot" />}
