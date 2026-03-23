@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import ReleaseTracker from "./components/ReleaseTracker";
 import NotificationBell from "./components/NotificationBell";
 import "./App.css";
@@ -16,6 +16,7 @@ function App() {
   const [trackedItems, setTrackedItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const searchAbortRef = useRef(null);
 
   useEffect(() => {
     fetchTracked();
@@ -45,13 +46,21 @@ function App() {
 
   const search = async (pageNum = 1) => {
     if (!query.trim()) return;
+
+    if (searchAbortRef.current) {
+      searchAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
     setSelected(null);
 
     try {
       const res = await fetch(
-        `/api/search?query=${encodeURIComponent(query)}&type=${type}&page=${pageNum}`
+        `/api/search?query=${encodeURIComponent(query)}&type=${type}&page=${pageNum}`,
+        { signal: controller.signal }
       );
       const data = await res.json();
       if (data.error) throw new Error(data.error);
@@ -59,6 +68,7 @@ function App() {
       setTotal(data.total || 0);
       setPage(pageNum);
     } catch (err) {
+      if (err.name === "AbortError") return;
       setError(err.message);
       setResults([]);
     } finally {
