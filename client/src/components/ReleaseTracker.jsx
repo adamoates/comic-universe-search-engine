@@ -108,6 +108,7 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
                   src={item.image}
                   alt={item.name}
                   className="tracked-img"
+                  loading="lazy"
                 />
               )}
               <div className="tracked-info">
@@ -150,6 +151,7 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
                     src={release.image.small_url || release.image.thumb_url}
                     alt={release.name}
                     className="upcoming-img"
+                    loading="lazy"
                   />
                 )}
                 <div className="upcoming-info">

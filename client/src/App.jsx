@@ -258,6 +258,7 @@ function App() {
                       src={selected.image.medium_url}
                       alt={selected.name}
                       className="detail-img"
+                      loading="lazy"
                     />
                   )}
                   <div className="detail-info">
@@ -317,6 +318,7 @@ function App() {
                           src={item.image.small_url}
                           alt={item.name}
                           className="card-img"
+                          loading="lazy"
                         />
                       )}
                       <div className="card-info">

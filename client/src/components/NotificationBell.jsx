@@ -73,6 +73,7 @@ function NotificationBell({ notifications, unread, onRefresh }) {
                     src={notif.image.icon_url || notif.image.thumb_url || notif.image}
                     alt=""
                     className="notification-img"
+                    loading="lazy"
                   />
                 )}
                 <div className="notification-content">
