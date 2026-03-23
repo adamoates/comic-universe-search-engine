@@ -32,10 +32,8 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
       const res = await fetch("/api/releases/check", { method: "POST" });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      if (data.newReleases > 0) {
-        fetchUpcoming();
-        onRefresh();
-      }
+      fetchUpcoming();
+      onRefresh();
     } catch (err) {
       console.error("Check failed:", err.message);
     } finally {

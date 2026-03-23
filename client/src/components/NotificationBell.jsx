@@ -4,13 +4,23 @@ function NotificationBell({ notifications, unread, onRefresh }) {
   const [open, setOpen] = useState(false);
 
   const markRead = async (id) => {
-    await fetch(`/api/releases/notifications/${id}/read`, { method: "PUT" });
-    onRefresh();
+    try {
+      const res = await fetch(`/api/releases/notifications/${id}/read`, { method: "PUT" });
+      if (!res.ok) throw new Error(`Failed to mark read (${res.status})`);
+      onRefresh();
+    } catch (err) {
+      console.error("markRead failed:", err.message);
+    }
   };
 
   const markAllRead = async () => {
-    await fetch("/api/releases/notifications/read-all", { method: "PUT" });
-    onRefresh();
+    try {
+      const res = await fetch("/api/releases/notifications/read-all", { method: "PUT" });
+      if (!res.ok) throw new Error(`Failed to mark all read (${res.status})`);
+      onRefresh();
+    } catch (err) {
+      console.error("markAllRead failed:", err.message);
+    }
   };
 
   const formatTime = (dateStr) => {
