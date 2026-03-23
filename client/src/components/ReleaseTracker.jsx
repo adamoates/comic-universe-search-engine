@@ -26,10 +26,16 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
     }
   };
 
+  const csrfToken = () =>
+    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
+
   const checkNow = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/releases/check", { method: "POST" });
+      const res = await fetch("/api/releases/check", {
+        method: "POST",
+        headers: { "X-CSRF-TOKEN": csrfToken() },
+      });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       if (data.newReleases > 0) {
