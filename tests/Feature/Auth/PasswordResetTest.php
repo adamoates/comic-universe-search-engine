@@ -9,8 +9,9 @@ test('reset password link can be requested', function () {
 
     $user = User::factory()->create();
 
-    $this->post('/forgot-password', ['email' => $user->email]);
+    $response = $this->postJson('/forgot-password', ['email' => $user->email]);
 
+    $response->assertOk();
     Notification::assertSentTo($user, ResetPassword::class);
 });
 
@@ -19,10 +20,10 @@ test('password can be reset with valid token', function () {
 
     $user = User::factory()->create();
 
-    $this->post('/forgot-password', ['email' => $user->email]);
+    $this->postJson('/forgot-password', ['email' => $user->email]);
 
     Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
-        $response = $this->post('/reset-password', [
+        $response = $this->postJson('/reset-password', [
             'token' => $notification->token,
             'email' => $user->email,
             'password' => 'password',
@@ -30,8 +31,8 @@ test('password can be reset with valid token', function () {
         ]);
 
         $response
-            ->assertSessionHasNoErrors()
-            ->assertRedirect(route('login'));
+            ->assertOk()
+            ->assertSessionHasNoErrors();
 
         return true;
     });
