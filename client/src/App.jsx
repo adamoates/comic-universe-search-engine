@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { apiGet, apiPost, apiDelete } from "./lib/api";
+import { coverProps } from "./lib/images";
 import ReleaseTracker from "./components/ReleaseTracker";
 import NotificationBell from "./components/NotificationBell";
 import EnrichmentPanel from "./components/EnrichmentPanel";
@@ -398,9 +399,9 @@ function App() {
                 </div>
 
                 <div className="detail-content">
-                  {selected.image && (
+                  {coverProps(selected.image, "detail") && (
                     <img
-                      src={selected.image.medium_url}
+                      {...coverProps(selected.image, "detail")}
                       alt={selected.name}
                       className="detail-img"
                       loading="lazy"
@@ -531,9 +532,9 @@ function App() {
                         if (e.key === "Enter" || e.key === " ") fetchDetail(item);
                       }}
                     >
-                      {item.image && (
+                      {coverProps(item.image, "card") && (
                         <img
-                          src={item.image.small_url}
+                          {...coverProps(item.image, "card")}
                           alt={item.name}
                           className="card-img"
                           loading="lazy"
