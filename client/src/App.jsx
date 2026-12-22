@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { apiGet, apiPost, apiDelete } from "./lib/api";
 import ReleaseTracker from "./components/ReleaseTracker";
 import NotificationBell from "./components/NotificationBell";
 import "./App.css";
@@ -75,8 +76,7 @@ function App() {
 
   const fetchTracked = async () => {
     try {
-      const res = await fetch("/api/releases/tracked");
-      const data = await res.json();
+      const data = await apiGet("/api/releases/tracked");
       setTrackedItems((data.tracked || []).map(toSnakeFields));
     } catch (err) {
       console.error("Failed to fetch tracked items:", err.message);
@@ -85,8 +85,7 @@ function App() {
 
   const fetchNotifications = async () => {
     try {
-      const res = await fetch("/api/releases/notifications");
-      const data = await res.json();
+      const data = await apiGet("/api/releases/notifications");
       setNotifications((data.notifications || []).map(toSnakeFields));
       setUnreadCount(data.unread || 0);
     } catch (err) {
@@ -115,9 +114,8 @@ function App() {
       } else {
         url = `/api/search?query=${encodeURIComponent(query)}&type=${type}&page=${pageNum}`;
       }
-      const res = await fetch(url, { signal: controller.signal });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      const data = await apiGet(url, { signal: controller.signal });
+      if (data?.error) throw new Error(data.error);
       setResults(data.results || []);
       setTotal(data.total || 0);
       setPage(pageNum);
@@ -133,11 +131,8 @@ function App() {
   const fetchEnrichment = async (name) => {
     setEnrichLoading(true);
     try {
-      const res = await fetch(`/api/enrich/character/${encodeURIComponent(name)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setEnrichment(data);
-      }
+      const data = await apiGet(`/api/enrich/character/${encodeURIComponent(name)}`);
+      setEnrichment(data);
     } catch {
       // enrichment is optional — silently ignore failures
     } finally {
@@ -169,9 +164,8 @@ function App() {
     }
 
     try {
-      const res = await fetch(endpoint);
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      const data = await apiGet(endpoint);
+      if (data?.error) throw new Error(data.error);
       setSelected(data);
 
       // Fetch enrichment for characters
@@ -196,27 +190,15 @@ function App() {
     return doc.body.textContent || "";
   };
 
-  const csrfToken = () =>
-    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
-
   const trackItem = async (item, resourceType) => {
     try {
-      const res = await fetch("/api/releases/track", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-TOKEN": csrfToken(),
-        },
-        body: JSON.stringify({
-          comicVineId: String(item.id),
-          resourceType,
-          name: item.name || item.volume?.name || "Unknown",
-          image: item.image?.small_url || item.image?.thumb_url || null,
-          publisher: item.publisher?.name || null,
-        }),
+      await apiPost("/api/releases/track", {
+        comicVineId: String(item.id),
+        resourceType,
+        name: item.name || item.volume?.name || "Unknown",
+        image: item.image?.small_url || item.image?.thumb_url || null,
+        publisher: item.publisher?.name || null,
       });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
       fetchTracked();
     } catch (err) {
       setError(err.message);
@@ -225,14 +207,7 @@ function App() {
 
   const untrackItem = async (id) => {
     try {
-      const res = await fetch(`/api/releases/track/${id}`, {
-        method: "DELETE",
-        headers: { "X-CSRF-TOKEN": csrfToken() },
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Failed to untrack (${res.status})`);
-      }
+      await apiDelete(`/api/releases/track/${id}`);
       fetchTracked();
     } catch (err) {
       setError(err.message);

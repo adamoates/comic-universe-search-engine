@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { apiGet, apiPost } from "../lib/api";
 
 function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const [upcoming, setUpcoming] = useState([]);
@@ -15,9 +16,8 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const fetchUpcoming = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/releases/upcoming");
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      const data = await apiGet("/api/releases/upcoming");
+      if (data?.error) throw new Error(data.error);
       setUpcoming(data.releases || []);
     } catch (err) {
       console.error("Failed to fetch upcoming:", err.message);
@@ -26,18 +26,10 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
     }
   };
 
-  const csrfToken = () =>
-    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
-
   const checkNow = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/releases/check", {
-        method: "POST",
-        headers: { "X-CSRF-TOKEN": csrfToken() },
-      });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      await apiPost("/api/releases/check");
       fetchUpcoming();
       onRefresh();
     } catch (err) {

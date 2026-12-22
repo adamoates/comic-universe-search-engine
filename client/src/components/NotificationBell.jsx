@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { apiPut } from "../lib/api";
 
 function NotificationBell({ notifications, unread, onRefresh }) {
   const [open, setOpen] = useState(false);
@@ -15,16 +16,9 @@ function NotificationBell({ notifications, unread, onRefresh }) {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [open]);
 
-  const csrfToken = () =>
-    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
-
   const markRead = async (id) => {
     try {
-      const res = await fetch(`/api/releases/notifications/${id}/read`, {
-        method: "PUT",
-        headers: { "X-CSRF-TOKEN": csrfToken() },
-      });
-      if (!res.ok) throw new Error(`Failed to mark read (${res.status})`);
+      await apiPut(`/api/releases/notifications/${id}/read`);
       onRefresh();
     } catch (err) {
       console.error("markRead failed:", err.message);
@@ -33,11 +27,7 @@ function NotificationBell({ notifications, unread, onRefresh }) {
 
   const markAllRead = async () => {
     try {
-      const res = await fetch("/api/releases/notifications/read-all", {
-        method: "PUT",
-        headers: { "X-CSRF-TOKEN": csrfToken() },
-      });
-      if (!res.ok) throw new Error(`Failed to mark all read (${res.status})`);
+      await apiPut("/api/releases/notifications/read-all");
       onRefresh();
     } catch (err) {
       console.error("markAllRead failed:", err.message);
