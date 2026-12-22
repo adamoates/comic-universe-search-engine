@@ -8,17 +8,12 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
-    proxy: Object.fromEntries(
-      [
-        "/api",
-        "/sanctum",
-        "/login",
-        "/logout",
-        "/register",
-        "/forgot-password",
-        "/reset-password",
-      ].map((path) => [path, API_TARGET])
-    ),
+    proxy: {
+      "/api": API_TARGET,
+      "/sanctum": API_TARGET,
+      // Exact matches only: the SPA serves its own /reset-password/{token} page.
+      "^/(login|logout|register|forgot-password|reset-password)$": API_TARGET,
+    },
   },
   test: {
     environment: "jsdom",
