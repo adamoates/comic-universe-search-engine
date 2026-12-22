@@ -61,7 +61,15 @@ services:
 
   client:
     profiles: ["dev"]
-    build: ./client
+    # Dev Vite server without a dedicated Dockerfile (client/Dockerfile retired
+    # in T15): node image + bind-mounted client dir, hot reload on :3000.
+    image: node:22-alpine
+    working_dir: /client
+    volumes:
+      - ./client:/client
+      # Keep the container's Linux packages out of the host's client/node_modules.
+      - client_node_modules:/client/node_modules
+    command: sh -c "npm ci && npm run dev"
     restart: unless-stopped
     environment:
       API_URL: http://web:8080
@@ -72,3 +80,4 @@ services:
 
 volumes:
   pgdata:
+  client_node_modules:
