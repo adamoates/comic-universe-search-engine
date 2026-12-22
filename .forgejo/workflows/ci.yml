@@ -1,0 +1,48 @@
+# Forgejo Actions CI. Runs on the k3s forgejo-runner, which only serves the "docker" label
+# (default image node:22-bookworm; jobs may choose their own container).
+name: CI
+
+on:
+  push:
+    branches: [develop, master, "hermes/**", "feature/**", "fix/**", "chore/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: Laravel API tests
+    runs-on: docker
+    container:
+      image: php:8.4-cli
+    # The suite is red until ticket T1a switches tests to SQLite; drop this then (ticket T15).
+    continue-on-error: true
+    steps:
+      - name: Tools for checkout and composer
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git unzip curl ca-certificates nodejs >/dev/null
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      - name: Run tests
+        run: php artisan test
+
+  client:
+    name: React client build
+    runs-on: docker
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run test --if-present
+      - run: npm run build
