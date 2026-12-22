@@ -226,6 +226,10 @@ main {
 
 .detail-img {
   width: 250px;
+  /* Keep the cover's own proportions: as a flex item it would otherwise
+     stretch to the height of the text column beside it. */
+  height: auto;
+  align-self: flex-start;
   border-radius: 6px;
   flex-shrink: 0;
 }
@@ -1003,6 +1007,8 @@ a.book-title:focus-visible {
   }
   .detail-img {
     width: 100%;
+    max-width: 400px;
+    align-self: center;
   }
   .results-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
