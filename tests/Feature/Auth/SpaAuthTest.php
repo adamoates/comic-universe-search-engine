@@ -161,3 +161,9 @@ test('returns the shared error body for guests on /api/user', function () {
         ->assertStatus(401)
         ->assertExactJson(['error' => 'Unauthenticated']);
 });
+
+test('guests get 401 json on api routes even without a json accept header', function () {
+    $this->get('/api/user')
+        ->assertStatus(401)
+        ->assertExactJson(['error' => 'Unauthenticated']);
+});
