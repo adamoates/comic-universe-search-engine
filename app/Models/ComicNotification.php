@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use Database\Factories\ComicNotificationFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ComicNotification extends Model
 {
-    /** @use HasFactory<\Database\Factories\ComicNotificationFactory> */
+    /** @use HasFactory<ComicNotificationFactory> */
     use HasFactory;
 
     protected $table = 'comic_notifications';
@@ -29,13 +31,21 @@ class ComicNotification extends Model
     {
         return [
             'release_date' => 'date',
-            'image'        => 'array',
-            'read'         => 'boolean',
+            'image' => 'array',
+            'read' => 'boolean',
         ];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Only the notifications that have not been read yet.
+     */
+    public function scopeUnread(Builder $query): Builder
+    {
+        return $query->where('read', false);
     }
 }
