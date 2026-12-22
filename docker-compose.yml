@@ -1,17 +1,83 @@
-version: "4.8.1"
 services:
-  client: 
-    container_name: client
-    restart: always
-    build: ./client
-    ports:
-      - "3001:3000"
-    links:
-      - "app"
   app:
-    container_name: app
-    restart: always
-    build: ./api
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
     env_file: ./.env
+    environment: &app-env
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-comic}
+      DB_USERNAME: ${DB_USERNAME:-comic}
+      DB_PASSWORD: ${DB_PASSWORD:-secret}
+      # Pin the drivers the stack is built for, whatever the local .env says.
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-localhost:8080,localhost:3000,127.0.0.1:8080}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    restart: unless-stopped
+    command: php artisan schedule:work
+    env_file: ./.env
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile.prod
+    restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "8080:8080"
+    depends_on:
+      - app
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-comic}
+      POSTGRES_USER: ${DB_USERNAME:-comic}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  client:
+    profiles: ["dev"]
+    # Dev Vite server without a dedicated Dockerfile (client/Dockerfile retired
+    # in T15): node image + bind-mounted client dir, hot reload on :3000.
+    image: node:22-alpine
+    working_dir: /client
+    volumes:
+      - ./client:/client
+      # Keep the container's Linux packages out of the host's client/node_modules.
+      - client_node_modules:/client/node_modules
+    command: sh -c "npm ci && npm run dev"
+    restart: unless-stopped
+    environment:
+      API_URL: http://web:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  client_node_modules:

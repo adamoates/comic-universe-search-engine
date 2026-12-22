@@ -154,3 +154,20 @@ api/data/store.json
 
 # Claude Code
 .claude/
+
+### Laravel ###
+/vendor/
+/public/build/
+/public/hot
+/public/storage
+/storage/*.key
+!/storage/logs/
+database/database.sqlite
+Homestead.json
+Homestead.yaml
+auth.json
+.phpunit.result.cache
+_ide_helper.php
+
+# Hermes kanban worktrees (created inside the clone)
+/.worktrees/

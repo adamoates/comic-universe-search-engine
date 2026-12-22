@@ -1,16 +1,37 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { apiPut } from "../lib/api";
 
 function NotificationBell({ notifications, unread, onRefresh }) {
   const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [open]);
 
   const markRead = async (id) => {
-    await fetch(`/api/releases/notifications/${id}/read`, { method: "PUT" });
-    onRefresh();
+    try {
+      await apiPut(`/api/releases/notifications/${id}/read`);
+      onRefresh();
+    } catch (err) {
+      console.error("markRead failed:", err.message);
+    }
   };
 
   const markAllRead = async () => {
-    await fetch("/api/releases/notifications/read-all", { method: "PUT" });
-    onRefresh();
+    try {
+      await apiPut("/api/releases/notifications/read-all");
+      onRefresh();
+    } catch (err) {
+      console.error("markAllRead failed:", err.message);
+    }
   };
 
   const formatTime = (dateStr) => {
@@ -28,7 +49,7 @@ function NotificationBell({ notifications, unread, onRefresh }) {
   };
 
   return (
-    <div className="notification-bell-container">
+    <div className="notification-bell-container" ref={containerRef}>
       <button
         className="notification-bell"
         onClick={() => setOpen(!open)}
@@ -73,13 +94,14 @@ function NotificationBell({ notifications, unread, onRefresh }) {
                     src={notif.image.icon_url || notif.image.thumb_url || notif.image}
                     alt=""
                     className="notification-img"
+                    loading="lazy"
                   />
                 )}
                 <div className="notification-content">
                   <p className="notification-title">{notif.title}</p>
                   <p className="notification-message">{notif.message}</p>
                   <span className="notification-time">
-                    {formatTime(notif.createdAt)}
+                    {formatTime(notif.created_at)}
                   </span>
                 </div>
                 {!notif.read && <span className="unread-dot" />}

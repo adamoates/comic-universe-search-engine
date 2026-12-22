@@ -1,4 +1,8 @@
-.git
-*Dockerfile*
-*docker-compose*
+vendor
 node_modules
+client/node_modules
+client/dist
+.env
+.git
+api
+storage/logs/*

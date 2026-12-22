@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { apiGet, apiPost } from "../lib/api";
 
 function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const [upcoming, setUpcoming] = useState([]);
@@ -15,9 +16,8 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const fetchUpcoming = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/releases/upcoming");
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      const data = await apiGet("/api/releases/upcoming");
+      if (data?.error) throw new Error(data.error);
       setUpcoming(data.releases || []);
     } catch (err) {
       console.error("Failed to fetch upcoming:", err.message);
@@ -29,13 +29,9 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const checkNow = async () => {
     setChecking(true);
     try {
-      const res = await fetch("/api/releases/check", { method: "POST" });
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-      if (data.newReleases > 0) {
-        fetchUpcoming();
-        onRefresh();
-      }
+      await apiPost("/api/releases/check");
+      fetchUpcoming();
+      onRefresh();
     } catch (err) {
       console.error("Check failed:", err.message);
     } finally {
@@ -57,7 +53,6 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
     const today = new Date().toISOString().split("T")[0];
     const date = release.storeDate || release.coverDate;
     if (date === today) return "Today!";
-    if (date > today) return formatDate(date);
     return formatDate(date);
   };
 
@@ -108,18 +103,19 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
                   src={item.image}
                   alt={item.name}
                   className="tracked-img"
+                  loading="lazy"
                 />
               )}
               <div className="tracked-info">
                 <h3>{item.name}</h3>
-                <span className="resource-type-badge">{item.resourceType}</span>
+                <span className="resource-type-badge">{item.resource_type}</span>
                 {item.publisher && (
                   <p className="tracked-publisher">{item.publisher}</p>
                 )}
                 <p className="tracked-meta">
-                  Tracked since {formatDate(item.trackedAt?.split("T")[0])}
-                  {item.lastChecked && (
-                    <> · Last checked {formatDate(item.lastChecked?.split("T")[0])}</>
+                  Tracked since {formatDate(item.created_at?.split("T")[0])}
+                  {item.last_checked && (
+                    <> · Last checked {formatDate(item.last_checked?.split("T")[0])}</>
                   )}
                 </p>
               </div>
@@ -150,6 +146,7 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
                     src={release.image.small_url || release.image.thumb_url}
                     alt={release.name}
                     className="upcoming-img"
+                    loading="lazy"
                   />
                 )}
                 <div className="upcoming-info">
