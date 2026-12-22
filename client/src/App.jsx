@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { apiGet, apiPost, apiDelete } from "./lib/api";
 import ReleaseTracker from "./components/ReleaseTracker";
 import NotificationBell from "./components/NotificationBell";
+import EnrichmentPanel from "./components/EnrichmentPanel";
 import { useAuth } from "./auth/AuthContext";
 import LoginForm from "./auth/LoginForm";
 import RegisterForm from "./auth/RegisterForm";
@@ -9,28 +10,13 @@ import "./App.css";
 
 const MARVEL_TYPES = ["character", "comic", "series"];
 
-function PowerBar({ label, value }) {
-  const pct = Math.max(0, Math.min(100, Number(value) || 0));
-  return (
-    <div className="power-bar-row">
-      <span className="power-label">{label}</span>
-      <div className="power-bar-track">
-        <div className="power-bar-fill" style={{ width: `${pct}%` }} />
-      </div>
-      <span className="power-value">{pct}</span>
-    </div>
-  );
-}
-
 function App() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("character");
   const [source, setSource] = useState("comicvine");
   const [results, setResults] = useState([]);
   const [selected, setSelected] = useState(null);
-  const [enrichment, setEnrichment] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [enrichLoading, setEnrichLoading] = useState(false);
   const [error, setError] = useState(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -80,7 +66,6 @@ function App() {
     setSource(newSource);
     setResults([]);
     setSelected(null);
-    setEnrichment(null);
     if (newSource === "marvel" && !MARVEL_TYPES.includes(type)) {
       setType("character");
     }
@@ -121,7 +106,6 @@ function App() {
     setLoading(true);
     setError(null);
     setSelected(null);
-    setEnrichment(null);
 
     try {
       let url;
@@ -144,21 +128,8 @@ function App() {
     }
   };
 
-  const fetchEnrichment = async (name) => {
-    setEnrichLoading(true);
-    try {
-      const data = await apiGet(`/api/enrich/character/${encodeURIComponent(name)}`);
-      setEnrichment(data);
-    } catch {
-      // enrichment is optional — silently ignore failures
-    } finally {
-      setEnrichLoading(false);
-    }
-  };
-
   const fetchDetail = async (item) => {
     setLoading(true);
-    setEnrichment(null);
 
     const itemSource = item.source || source;
     let endpoint;
@@ -183,11 +154,6 @@ function App() {
       const data = await apiGet(endpoint);
       if (data?.error) throw new Error(data.error);
       setSelected(data);
-
-      // Fetch enrichment for characters
-      if (type === "character") {
-        fetchEnrichment(data.name || item.name);
-      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -406,7 +372,7 @@ function App() {
             {selected && (
               <div className="detail-panel">
                 <div className="detail-actions">
-                  <button className="back-btn" onClick={() => { setSelected(null); setEnrichment(null); }}>
+                  <button className="back-btn" onClick={() => setSelected(null)}>
                     Back to results
                   </button>
                   {getTrackableType() && (
@@ -526,28 +492,16 @@ function App() {
                       </div>
                     )}
 
-                    {/* Power Stats from SuperHero enrichment */}
-                    {(enrichLoading || enrichment?.powerstats) && (
-                      <div className="powerstats">
-                        <h4>Power Stats</h4>
-                        {enrichLoading ? (
-                          <p className="loading-text">Loading stats...</p>
-                        ) : (
-                          <>
-                            <div className="powerstats-bars">
-                              {Object.entries(enrichment.powerstats).map(([key, val]) => (
-                                <PowerBar key={key} label={key} value={val} />
-                              ))}
-                            </div>
-                            {enrichment.biography?.fullName && enrichment.biography.fullName !== selected.name && (
-                              <p className="enrich-note">
-                                Stats shown for: <em>{enrichment.biography.fullName}</em>
-                              </p>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
+                    {/* SuperHero and Google Books enrichment */}
+                    <EnrichmentPanel
+                      kind={type === "character" ? "character" : "issue"}
+                      name={
+                        type === "character"
+                          ? selected.name
+                          : selected.volume?.name || selected.name
+                      }
+                      realName={type === "character" ? selected.real_name : undefined}
+                    />
                   </div>
                 </div>
 

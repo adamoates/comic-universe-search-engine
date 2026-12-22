@@ -6,6 +6,7 @@ use App\Http\Requests\BookSearchRequest;
 use App\Services\GoogleBooksService;
 use App\Services\SuperHeroService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,7 +22,7 @@ class EnrichmentController extends Controller
         private readonly GoogleBooksService $googleBooks,
     ) {}
 
-    public function character(string $name): JsonResponse
+    public function character(Request $request, string $name): JsonResponse
     {
         $name = trim($name);
 
@@ -31,7 +32,13 @@ class EnrichmentController extends Controller
             ]);
         }
 
-        $result = $this->superHero->enrich($name);
+        // Optional hint (the Comic Vine real name) to pick between heroes that share a name.
+        $realName = $request->query('realName');
+        $realName = is_string($realName) && trim($realName) !== '' && mb_strlen(trim($realName)) <= 100
+            ? trim($realName)
+            : null;
+
+        $result = $this->superHero->enrich($name, $realName);
 
         if ($result === null) {
             return response()->json(['error' => 'Character not found in SuperHero API'], 404);

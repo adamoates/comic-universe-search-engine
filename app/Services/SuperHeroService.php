@@ -26,32 +26,61 @@ class SuperHeroService
     private const CACHE_TTL = 86400; // 24 hours
 
     /**
-     * Enrichment data for the first hero whose name or full name contains $name, or null.
+     * Enrichment data for the best hero whose name or full name contains $name,
+     * or null. Several entries can share a name (two "Batman"s), so matches are
+     * ranked: an exact name match beats a longer name, and a full name sharing
+     * words with $realName (from Comic Vine) beats both. Ties keep list order.
      *
      * @return array{id: int, name: string, powerstats: mixed, appearance: mixed, biography: mixed, connections: mixed, image: mixed}|null
      */
-    public function enrich(string $name): ?array
+    public function enrich(string $name, ?string $realName = null): ?array
     {
         $needle = mb_strtolower($name);
+        $realWords = self::words($realName ?? '');
+        $best = null;
+        $bestScore = -1;
 
         foreach ($this->allHeroes() as $hero) {
             $heroName = mb_strtolower((string) ($hero['name'] ?? ''));
             $fullName = mb_strtolower((string) ($hero['biography']['fullName'] ?? ''));
 
-            if (str_contains($heroName, $needle) || str_contains($fullName, $needle)) {
-                return [
-                    'id' => $hero['id'],
-                    'name' => $hero['name'],
-                    'powerstats' => $hero['powerstats'] ?? null,
-                    'appearance' => $hero['appearance'] ?? null,
-                    'biography' => $hero['biography'] ?? null,
-                    'connections' => $hero['connections'] ?? null,
-                    'image' => $hero['images'] ?? null,
-                ];
+            if (! str_contains($heroName, $needle) && ! str_contains($fullName, $needle)) {
+                continue;
+            }
+
+            $score = ($heroName === $needle ? 1 : 0)
+                + 2 * count(array_intersect(self::words($fullName), $realWords));
+
+            if ($score > $bestScore) {
+                [$best, $bestScore] = [$hero, $score];
             }
         }
 
-        return null;
+        if ($best === null) {
+            return null;
+        }
+
+        return [
+            'id' => $best['id'],
+            'name' => $best['name'],
+            'powerstats' => $best['powerstats'] ?? null,
+            'appearance' => $best['appearance'] ?? null,
+            'biography' => $best['biography'] ?? null,
+            'connections' => $best['connections'] ?? null,
+            'image' => $best['images'] ?? null,
+        ];
+    }
+
+    /**
+     * Distinct lowercase words of three or more letters, for name comparison.
+     *
+     * @return list<string>
+     */
+    private static function words(string $text): array
+    {
+        preg_match_all('/\p{L}{3,}/u', mb_strtolower($text), $m);
+
+        return array_values(array_unique($m[0]));
     }
 
     private function allHeroes(): array

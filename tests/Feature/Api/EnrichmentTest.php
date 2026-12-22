@@ -47,7 +47,7 @@ test('enrich character trims the name and returns the service payload', function
     $this->mock(SuperHeroService::class)
         ->shouldReceive('enrich')
         ->once()
-        ->with('spider-man')
+        ->with('spider-man', null)
         ->andReturn($payload);
 
     $this->getJson('/api/enrich/character/%20spider-man%20')
@@ -59,7 +59,7 @@ test('enrich character renders 404 when the service finds nothing', function () 
     $this->mock(SuperHeroService::class)
         ->shouldReceive('enrich')
         ->once()
-        ->with('nobody')
+        ->with('nobody', null)
         ->andReturn(null);
 
     $this->getJson('/api/enrich/character/nobody')
@@ -207,3 +207,25 @@ test('enrich book renders 502 on upstream failure', function () {
         ->assertStatus(502)
         ->assertExactJson(['error' => 'Failed to fetch from Google Books']);
 });
+
+test('enrich character passes a trimmed realName hint to the service', function () {
+    $this->mock(SuperHeroService::class)
+        ->shouldReceive('enrich')->once()->with('Batman', 'Bruce Wayne')
+        ->andReturn(['id' => 70, 'name' => 'Batman']);
+
+    $this->getJson('/api/enrich/character/Batman?realName=%20Bruce%20Wayne%20')
+        ->assertOk()
+        ->assertJsonPath('id', 70);
+});
+
+test('enrich character ignores an overlong or non-string realName', function (string $query) {
+    $this->mock(SuperHeroService::class)
+        ->shouldReceive('enrich')->once()->with('Batman', null)
+        ->andReturn(['id' => 69, 'name' => 'Batman']);
+
+    $this->getJson('/api/enrich/character/Batman?'.$query)->assertOk();
+})->with([
+    'too long' => ['realName='.str_repeat('a', 101)],
+    'array' => ['realName[]=x'],
+    'blank' => ['realName=%20'],
+]);
