@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { apiGet, apiPost, apiDelete } from "./lib/api";
 import ReleaseTracker from "./components/ReleaseTracker";
 import NotificationBell from "./components/NotificationBell";
+import { useAuth } from "./auth/AuthContext";
+import LoginForm from "./auth/LoginForm";
+import RegisterForm from "./auth/RegisterForm";
 import "./App.css";
 
 const MARVEL_TYPES = ["character", "comic", "series"];
@@ -53,15 +56,45 @@ function App() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [view, setView] = useState("search");
+  const [authMode, setAuthMode] = useState("login");
+  const { user, logout } = useAuth();
   const [trackedItems, setTrackedItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const searchAbortRef = useRef(null);
 
+  // Signed-out users must not fire auth-only requests (they would 401).
   useEffect(() => {
-    fetchTracked();
-    fetchNotifications();
-  }, []);
+    if (user) {
+      fetchTracked();
+      fetchNotifications();
+    } else {
+      setTrackedItems([]);
+      setNotifications([]);
+      setUnreadCount(0);
+    }
+  }, [user]);
+
+  // After a successful sign-in from the auth view, go back to search.
+  useEffect(() => {
+    if (user && view === "auth") setView("search");
+  }, [user, view]);
+
+  // Any auth-only call that comes back 401 means the session is gone:
+  // clear the user and show the sign-in view.
+  const handleUnauthorized = (err) => {
+    if (err?.status === 401) {
+      logout();
+      setView("auth");
+      return true;
+    }
+    return false;
+  };
+
+  const handleSignOut = async () => {
+    await logout();
+    setView("search");
+  };
 
   // Reset type when switching to Marvel if current type is unsupported
   const handleSourceChange = (newSource) => {
@@ -79,7 +112,9 @@ function App() {
       const data = await apiGet("/api/releases/tracked");
       setTrackedItems((data.tracked || []).map(toSnakeFields));
     } catch (err) {
-      console.error("Failed to fetch tracked items:", err.message);
+      if (!handleUnauthorized(err)) {
+        console.error("Failed to fetch tracked items:", err.message);
+      }
     }
   };
 
@@ -89,7 +124,9 @@ function App() {
       setNotifications((data.notifications || []).map(toSnakeFields));
       setUnreadCount(data.unread || 0);
     } catch (err) {
-      console.error("Failed to fetch notifications:", err.message);
+      if (!handleUnauthorized(err)) {
+        console.error("Failed to fetch notifications:", err.message);
+      }
     }
   };
 
@@ -191,6 +228,10 @@ function App() {
   };
 
   const trackItem = async (item, resourceType) => {
+    if (!user) {
+      setView("auth");
+      return;
+    }
     try {
       await apiPost("/api/releases/track", {
         comicVineId: String(item.id),
@@ -201,16 +242,20 @@ function App() {
       });
       fetchTracked();
     } catch (err) {
-      setError(err.message);
+      if (!handleUnauthorized(err)) setError(err.message);
     }
   };
 
   const untrackItem = async (id) => {
+    if (!user) {
+      setView("auth");
+      return;
+    }
     try {
       await apiDelete(`/api/releases/track/${id}`);
       fetchTracked();
     } catch (err) {
-      setError(err.message);
+      if (!handleUnauthorized(err)) setError(err.message);
     }
   };
 
@@ -239,11 +284,36 @@ function App() {
             </p>
           </div>
           <div className="header-actions">
-            <NotificationBell
-              notifications={notifications}
-              unread={unreadCount}
-              onRefresh={fetchNotifications}
-            />
+            {user ? (
+              <>
+                <NotificationBell
+                  notifications={notifications}
+                  unread={unreadCount}
+                  onRefresh={fetchNotifications}
+                />
+                <span className="user-name" title={user.email}>
+                  {user.name}
+                </span>
+                <button className="auth-header-btn" onClick={handleSignOut}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="auth-header-btn bell-prompt"
+                  onClick={() => setView("auth")}
+                >
+                  Sign in to track releases
+                </button>
+                <button
+                  className="auth-header-btn"
+                  onClick={() => setView("auth")}
+                >
+                  Sign in
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -593,15 +663,36 @@ function App() {
           </>
         )}
 
-        {view === "tracker" && (
-          <ReleaseTracker
-            trackedItems={trackedItems}
-            onUntrack={untrackItem}
-            onRefresh={() => {
-              fetchTracked();
-              fetchNotifications();
-            }}
-          />
+        {view === "tracker" &&
+          (user ? (
+            <ReleaseTracker
+              trackedItems={trackedItems}
+              onUntrack={untrackItem}
+              onRefresh={() => {
+                fetchTracked();
+                fetchNotifications();
+              }}
+            />
+          ) : (
+            <div className="auth-prompt">
+              <p>Sign in to track releases</p>
+              <button
+                className="search-btn"
+                onClick={() => setView("auth")}
+              >
+                Sign in
+              </button>
+            </div>
+          ))}
+
+        {view === "auth" && (
+          <div className="auth-view">
+            {authMode === "login" ? (
+              <LoginForm onSwitchToRegister={() => setAuthMode("register")} />
+            ) : (
+              <RegisterForm onSwitchToLogin={() => setAuthMode("login")} />
+            )}
+          </div>
         )}
       </main>
 
