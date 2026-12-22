@@ -3,6 +3,7 @@
 use App\Exceptions\UpstreamApiException;
 use App\Exceptions\UpstreamNotConfiguredException;
 use App\Services\MarvelService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -303,4 +304,17 @@ it('does not share cache between different searches', function () {
     $service->search('spider', 'comic', 1);
 
     Http::assertSentCount(4);
+});
+
+it('turns a marvel timeout into an upstream exception, not a crash', function () {
+    Http::fake(fn () => throw new ConnectionException('timed out'));
+
+    expect(fn () => app(MarvelService::class)->search('spider', 'character', 1))
+        ->toThrow(UpstreamApiException::class, 'Failed to fetch from Marvel API');
+});
+
+it('returns null for an id marvel answers with 404', function () {
+    Http::fake(['*' => Http::response(['code' => 404, 'status' => "We couldn't find that character"], 404)]);
+
+    expect(app(MarvelService::class)->character(999999))->toBeNull();
 });

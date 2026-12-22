@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\UpstreamApiException;
 use App\Exceptions\UpstreamNotConfiguredException;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -40,7 +41,7 @@ class MarvelService
         $this->ensureConfigured();
 
         return Cache::remember(
-            "marvel:search:{$type}:{$query}:{$page}",
+            "marvel:search:{$type}:".md5($query).":{$page}",
             $this->cacheTtl('search'),
             fn () => $this->fetchSearch($query, $type, $page),
         );
@@ -122,14 +123,23 @@ class MarvelService
     {
         $ts = (string) now()->getTimestampMs();
 
-        $response = Http::baseUrl(self::BASE_URL)
-            ->timeout(self::TIMEOUT)
-            ->withHeaders(['User-Agent' => self::USER_AGENT])
-            ->get($path, array_merge([
-                'ts' => $ts,
-                'apikey' => $this->publicKey(),
-                'hash' => md5($ts.$this->privateKey().$this->publicKey()),
-            ], $query));
+        try {
+            $response = Http::baseUrl(self::BASE_URL)
+                ->timeout(self::TIMEOUT)
+                ->withHeaders(['User-Agent' => self::USER_AGENT])
+                ->get($path, array_merge([
+                    'ts' => $ts,
+                    'apikey' => $this->publicKey(),
+                    'hash' => md5($ts.$this->privateKey().$this->publicKey()),
+                ], $query));
+        } catch (ConnectionException $e) {
+            throw new UpstreamApiException($failureMessage, $e);
+        }
+
+        // Marvel answers an unknown id with 404: treat it as "no results", so callers return null.
+        if ($response->status() === 404) {
+            return [];
+        }
 
         if ($response->failed()) {
             throw new UpstreamApiException($failureMessage);
