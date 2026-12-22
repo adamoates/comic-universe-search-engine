@@ -224,3 +224,13 @@ it('returns the results object for detail and issue-list calls', function () {
     expect($service->storyArcIssues(1))->toBe(['id' => 9, 'name' => 'Thing']);
     expect($service->issueDetail(1))->toBe(['id' => 9, 'name' => 'Thing']);
 });
+
+it('uses the express error messages for character and issue detail failures', function (string $method, string $message) {
+    Http::fake(['*' => Http::response([], 500)]);
+
+    expect(fn () => app(ComicVineService::class)->{$method}(1699))
+        ->toThrow(UpstreamApiException::class, $message);
+})->with([
+    'character' => ['character', 'Failed to fetch character'],
+    'issue' => ['issue', 'Failed to fetch issue'],
+]);

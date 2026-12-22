@@ -79,6 +79,7 @@ class ComicVineService
                 'format' => 'json',
                 'field_list' => 'name,real_name,aliases,deck,description,image,publisher,first_appeared_in_issue,powers,teams,origin,gender,birth',
             ],
+            'Failed to fetch character',
         ));
     }
 
@@ -94,6 +95,7 @@ class ComicVineService
                 'format' => 'json',
                 'field_list' => 'name,issue_number,store_date,cover_date,deck,description,image,volume,person_credits,cover_price,page_count',
             ],
+            'Failed to fetch issue',
         ));
     }
 
@@ -171,7 +173,7 @@ class ComicVineService
      * @param  array<string, string|int>  $query
      * @return array<string, mixed>
      */
-    private function fetch(string $path, array $query): array
+    private function fetch(string $path, array $query, string $errorMessage = self::UPSTREAM_ERROR_MESSAGE): array
     {
         try {
             $response = Http::baseUrl(config('comic_vine.base_url'))
@@ -182,11 +184,11 @@ class ComicVineService
                 ])
                 ->get($path, $query);
         } catch (ConnectionException $e) {
-            throw new UpstreamApiException(self::UPSTREAM_ERROR_MESSAGE, $e);
+            throw new UpstreamApiException($errorMessage, $e);
         }
 
         if ($response->failed()) {
-            throw new UpstreamApiException(self::UPSTREAM_ERROR_MESSAGE);
+            throw new UpstreamApiException($errorMessage);
         }
 
         return $response->json() ?? [];
