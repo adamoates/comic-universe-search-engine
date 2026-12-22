@@ -101,8 +101,9 @@ it('normalizes a character exactly like the express service', function () {
         'name' => 'Spider-Man',
         'deck' => 'Bitten by a radioactive spider.',
         'image' => [
-            'small_url' => 'http://i.annihil.us/u/prod/marvel/i/mg/9/20/526548a343e4b/standard_medium.jpg',
-            'medium_url' => 'http://i.annihil.us/u/prod/marvel/i/mg/9/20/526548a343e4b/portrait_xlarge.jpg',
+            'small_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/9/20/526548a343e4b/portrait_uncanny.jpg',
+            'medium_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/9/20/526548a343e4b/detail.jpg',
+            'super_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/9/20/526548a343e4b.jpg',
         ],
         'publisher' => ['name' => 'Marvel'],
         'source' => 'marvel',
@@ -138,8 +139,9 @@ it('normalizes a comic with cover price, page count, credits and store date', fu
         'issue_number' => 1,
         'deck' => 'The final chapter.',
         'image' => [
-            'small_url' => 'http://i.annihil.us/u/prod/marvel/i/mg/6/70/5261a4d5a0f5a/standard_medium.jpg',
-            'medium_url' => 'http://i.annihil.us/u/prod/marvel/i/mg/6/70/5261a4d5a0f5a/portrait_xlarge.jpg',
+            'small_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/6/70/5261a4d5a0f5a/portrait_uncanny.jpg',
+            'medium_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/6/70/5261a4d5a0f5a/detail.jpg',
+            'super_url' => 'https://i.annihil.us/u/prod/marvel/i/mg/6/70/5261a4d5a0f5a.jpg',
         ],
         'cover_price' => '$3.99',
         'page_count' => 32,

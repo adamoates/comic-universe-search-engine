@@ -202,9 +202,16 @@ class MarvelService
             return null;
         }
 
+        // Marvel serves http:// paths; its CDN also answers on https. Portrait
+        // uncanny (300x450) fills a result card, detail and the original fill
+        // the detail view.
+        $path = preg_replace('#^http://#', 'https://', $thumbnail['path']);
+        $ext = $thumbnail['extension'];
+
         return [
-            'small_url' => $thumbnail['path'].'/standard_medium.'.$thumbnail['extension'],
-            'medium_url' => $thumbnail['path'].'/portrait_xlarge.'.$thumbnail['extension'],
+            'small_url' => "{$path}/portrait_uncanny.{$ext}",
+            'medium_url' => "{$path}/detail.{$ext}",
+            'super_url' => "{$path}.{$ext}",
         ];
     }
 
