@@ -12,6 +12,12 @@ services:
       DB_DATABASE: ${DB_DATABASE:-comic}
       DB_USERNAME: ${DB_USERNAME:-comic}
       DB_PASSWORD: ${DB_PASSWORD:-secret}
+      # Pin the drivers the stack is built for, whatever the local .env says.
+      CACHE_STORE: database
+      SESSION_DRIVER: database
+      QUEUE_CONNECTION: database
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-localhost:8080,localhost:3000,127.0.0.1:8080}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
     depends_on:
       postgres:
         condition: service_healthy
