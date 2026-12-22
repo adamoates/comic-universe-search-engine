@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Route;
 // Auth
 Route::middleware('auth:sanctum')->get('/user', fn (Request $request) => $request->user());
 
+// Public session check for the SPA's startup: 200 with a null user when signed
+// out, so loading the app never logs a 401. /api/user keeps its 401 contract.
+Route::get('/session', fn () => ['user' => auth('sanctum')->user()]);
+
 // Search
 Route::get('/search', [SearchController::class, 'search']);
 Route::get('/characters/{id}', [SearchController::class, 'character'])->whereNumber('id');

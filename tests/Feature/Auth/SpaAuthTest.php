@@ -167,3 +167,20 @@ test('guests get 401 json on api routes even without a json accept header', func
         ->assertStatus(401)
         ->assertExactJson(['error' => 'Unauthenticated']);
 });
+
+test('the session check returns a null user for guests with 200', function () {
+    $this->getJson('/api/session')
+        ->assertOk()
+        ->assertExactJson(['user' => null]);
+});
+
+test('the session check returns the signed-in user', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/session')
+        ->assertOk()
+        ->assertJsonPath('user.id', $user->id)
+        ->assertJsonPath('user.email', $user->email)
+        ->assertJsonMissingPath('user.password');
+});
