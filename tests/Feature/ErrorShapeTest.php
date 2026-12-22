@@ -3,8 +3,11 @@
 use App\Exceptions\UpstreamApiException;
 use App\Exceptions\UpstreamNotConfiguredException;
 use App\Exceptions\UpstreamRateLimitedException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -114,4 +117,25 @@ it('hides exception details on 500 even when debug is on', function () {
     $this->getJson('/api/_t/boom-debug')
         ->assertStatus(500)
         ->assertExactJson(['error' => 'Server error']);
+});
+
+it('keeps the status of other http errors instead of turning them into 500', function (string $path, Closure $throw, int $status) {
+    Route::get($path, $throw);
+
+    $this->getJson($path)
+        ->assertStatus($status)
+        ->assertJsonStructure(['error'])
+        ->assertJsonMissing(['error' => 'Server error']);
+})->with([
+    'forbidden' => ['/api/_t/forbidden', fn () => throw new AuthorizationException('This action is unauthorized.'), 403],
+    'csrf mismatch' => ['/api/_t/csrf', fn () => throw new TokenMismatchException('CSRF token mismatch.'), 419],
+    'too many requests' => ['/api/_t/throttled', fn () => throw new ThrottleRequestsException('Too Many Attempts.'), 429],
+]);
+
+it('answers a wrong http method with 405 json', function () {
+    Route::get('/api/_t/only-get', fn () => ['ok' => true]);
+
+    $this->postJson('/api/_t/only-get')
+        ->assertStatus(405)
+        ->assertJsonStructure(['error']);
 });
