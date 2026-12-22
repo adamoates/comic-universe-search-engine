@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\ComicVineService;
+use App\Services\MarvelService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -14,6 +15,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(MarvelService::class);
         $this->app->singleton(ComicVineService::class);
     }
 

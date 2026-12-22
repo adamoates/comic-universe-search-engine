@@ -14,6 +14,15 @@ return [
     |
     */
 
+    'marvel' => [
+        'public_key' => env('MARVEL_PUBLIC_KEY'),
+        'private_key' => env('MARVEL_PRIVATE_KEY'),
+        'cache_ttl' => [
+            'search' => 300,  // 5 minutes
+            'detail' => 1800, // 30 minutes
+        ],
+    ],
+
     'postmark' => [
         'token' => env('POSTMARK_TOKEN'),
     ],
