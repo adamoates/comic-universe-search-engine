@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReleaseController;
 use App\Http\Controllers\SearchController;
 use Illuminate\Http\Request;
@@ -20,4 +21,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/releases/track/{id}', [ReleaseController::class, 'untrack'])->whereNumber('id');
     Route::get('/releases/upcoming', [ReleaseController::class, 'upcoming']);
     Route::post('/releases/check', [ReleaseController::class, 'check']);
+});
+
+// Notifications (T10, per-user; read-all before {id}/read)
+Route::middleware('auth:sanctum')->prefix('releases/notifications')->group(function () {
+    Route::get('/', [NotificationController::class, 'index']);
+    Route::put('/read-all', [NotificationController::class, 'markAllRead']);
+    Route::put('/{id}/read', [NotificationController::class, 'markRead'])->whereNumber('id');
 });
