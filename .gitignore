@@ -168,3 +168,6 @@ Homestead.yaml
 auth.json
 .phpunit.result.cache
 _ide_helper.php
+
+# Hermes kanban worktrees (created inside the clone)
+/.worktrees/
