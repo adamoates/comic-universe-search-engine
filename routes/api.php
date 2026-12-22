@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\EnrichmentController;
+use App\Http\Controllers\MarvelController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ReleaseController;
 use App\Http\Controllers\SearchController;
@@ -13,6 +15,20 @@ Route::middleware('auth:sanctum')->get('/user', fn (Request $request) => $reques
 Route::get('/search', [SearchController::class, 'search']);
 Route::get('/characters/{id}', [SearchController::class, 'character'])->whereNumber('id');
 Route::get('/issues/{id}', [SearchController::class, 'issue'])->whereNumber('id');
+
+// Marvel (T8, public)
+Route::prefix('marvel')->group(function () {
+    Route::get('/search', [MarvelController::class, 'search']);
+    Route::get('/characters/{id}', [MarvelController::class, 'character'])->whereNumber('id');
+    Route::get('/comics/{id}', [MarvelController::class, 'comic'])->whereNumber('id');
+});
+
+// Enrichment (T8, public)
+Route::prefix('enrich')->group(function () {
+    Route::get('/character/{name}', [EnrichmentController::class, 'character']);
+    Route::get('/isbn/{isbn}', [EnrichmentController::class, 'isbn']);
+    Route::get('/book', [EnrichmentController::class, 'book']);
+});
 
 // Releases (per-user tracking, T9)
 Route::middleware('auth:sanctum')->group(function () {
