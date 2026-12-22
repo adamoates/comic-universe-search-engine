@@ -133,7 +133,7 @@ class MarvelService
                     'hash' => md5($ts.$this->privateKey().$this->publicKey()),
                 ], $query));
         } catch (ConnectionException $e) {
-            throw new UpstreamApiException($failureMessage, $e);
+            throw UpstreamApiException::fromTransportFailure($failureMessage, $e);
         }
 
         // Marvel answers an unknown id with 404: treat it as "no results", so callers return null.

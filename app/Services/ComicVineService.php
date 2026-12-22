@@ -184,7 +184,7 @@ class ComicVineService
                 ])
                 ->get($path, $query);
         } catch (ConnectionException $e) {
-            throw new UpstreamApiException($errorMessage, $e);
+            throw UpstreamApiException::fromTransportFailure($errorMessage, $e);
         }
 
         if ($response->failed()) {
