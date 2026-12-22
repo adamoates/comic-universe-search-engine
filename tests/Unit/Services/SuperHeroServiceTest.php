@@ -98,3 +98,32 @@ it('does not leak connection error details', function () {
 
     $this->fail('Expected UpstreamApiException');
 });
+
+function t6Batmen(): array
+{
+    return [
+        ['id' => 69, 'name' => 'Batman', 'powerstats' => ['intelligence' => 81], 'biography' => ['fullName' => 'Terry McGinnis']],
+        ['id' => 70, 'name' => 'Batman', 'powerstats' => ['intelligence' => 100], 'biography' => ['fullName' => 'Bruce Wayne']],
+        ['id' => 71, 'name' => 'Batman II', 'powerstats' => ['intelligence' => 88], 'biography' => ['fullName' => 'Dick Grayson']],
+        ['id' => 72, 'name' => 'Batgirl', 'powerstats' => ['intelligence' => 75], 'biography' => ['fullName' => 'Barbara Gordon']],
+    ];
+}
+
+it('prefers the hero whose full name matches the real name hint', function () {
+    Http::fake([T6_ALL_URL => Http::response(t6Batmen())]);
+
+    expect((new SuperHeroService)->enrich('Batman', 'Bruce Thomas Wayne')['id'])->toBe(70);
+});
+
+it('prefers an exact name match over a longer name that contains it', function () {
+    Http::fake([T6_ALL_URL => Http::response(array_reverse(t6Batmen()))]);
+
+    // Batman II comes first in this order, but "Batman" is an exact match.
+    expect((new SuperHeroService)->enrich('batman')['name'])->toBe('Batman');
+});
+
+it('keeps the first match when the real name hint matches nobody', function () {
+    Http::fake([T6_ALL_URL => Http::response(t6Batmen())]);
+
+    expect((new SuperHeroService)->enrich('Batman', 'Someone Else')['id'])->toBe(69);
+});
