@@ -22,6 +22,20 @@ class UpstreamApiException extends RuntimeException
     }
 
     /**
+     * Wrap a transport failure without leaking secrets into the logs.
+     *
+     * Connection errors quote the full request URL, and upstream keys travel
+     * in the query string (api_key, apikey, hash, key). Keep only a redacted
+     * copy of the message and do not chain the original exception.
+     */
+    public static function fromTransportFailure(string $publicMessage, Throwable $e): static
+    {
+        $safe = preg_replace('/\?\S*/', '?[redacted]', $e->getMessage()) ?? 'transport failure';
+
+        return new static($publicMessage, new RuntimeException(class_basename($e).': '.$safe));
+    }
+
+    /**
      * The HTTP status this exception renders as on api/* requests.
      */
     public function status(): int
