@@ -3,13 +3,22 @@ import { useState } from "react";
 function NotificationBell({ notifications, unread, onRefresh }) {
   const [open, setOpen] = useState(false);
 
+  const csrfToken = () =>
+    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
+
   const markRead = async (id) => {
-    await fetch(`/api/releases/notifications/${id}/read`, { method: "PUT" });
+    await fetch(`/api/releases/notifications/${id}/read`, {
+      method: "PUT",
+      headers: { "X-CSRF-TOKEN": csrfToken() },
+    });
     onRefresh();
   };
 
   const markAllRead = async () => {
-    await fetch("/api/releases/notifications/read-all", { method: "PUT" });
+    await fetch("/api/releases/notifications/read-all", {
+      method: "PUT",
+      headers: { "X-CSRF-TOKEN": csrfToken() },
+    });
     onRefresh();
   };
 

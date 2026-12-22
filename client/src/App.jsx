@@ -166,11 +166,17 @@ function App() {
     return doc.body.textContent || "";
   };
 
+  const csrfToken = () =>
+    document.querySelector('meta[name="csrf-token"]')?.content ?? "";
+
   const trackItem = async (item, resourceType) => {
     try {
       const res = await fetch("/api/releases/track", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": csrfToken(),
+        },
         body: JSON.stringify({
           comicVineId: String(item.id),
           resourceType,
@@ -189,7 +195,10 @@ function App() {
 
   const untrackItem = async (id) => {
     try {
-      await fetch(`/api/releases/track/${id}`, { method: "DELETE" });
+      await fetch(`/api/releases/track/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-TOKEN": csrfToken() },
+      });
       fetchTracked();
     } catch (err) {
       setError(err.message);
