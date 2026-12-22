@@ -23,6 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->statefulApi();
+
+        // There is no login page to redirect to: API guests get the JSON 401, and anything
+        // else goes back to the SPA's root.
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : '/');
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // API requests always answer JSON errors, whatever Accept header they sent.
