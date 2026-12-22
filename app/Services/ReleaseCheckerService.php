@@ -127,10 +127,24 @@ class ReleaseCheckerService
                     }
 
                     $isToday = $releaseDate === $today;
+                    $type = $isToday ? 'released_today' : 'upcoming';
+
+                    // latest_known_issue_id only remembers the newest issue, so older upcoming
+                    // issues would be notified again on every run. Skip any issue this user was
+                    // already told about with the same type (released_today still follows upcoming).
+                    $alreadyNotified = ComicNotification::where('user_id', $user->id)
+                        ->where('resource_type', 'issue')
+                        ->where('comic_vine_id', (string) $issue['id'])
+                        ->where('type', $type)
+                        ->exists();
+
+                    if ($alreadyNotified) {
+                        continue;
+                    }
 
                     $created->push(ComicNotification::create([
                         'user_id' => $user->id,
-                        'type' => $isToday ? 'released_today' : 'upcoming',
+                        'type' => $type,
                         'title' => $issue['name'].' #'.($issue['issueNumber'] ?: '?'),
                         'message' => $isToday
                             ? "New release today from \"{$item->name}\"!"

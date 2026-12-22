@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ComicNotification;
 use App\Models\TrackedItem;
 use App\Models\User;
 use App\Services\ReleaseCheckerService;
@@ -309,4 +310,35 @@ it('counts notifications created across all users', function () {
     );
 
     expect(app(ReleaseCheckerService::class)->checkAllUsers())->toBe(2);
+});
+
+it('does not notify the same upcoming issue twice when several are upcoming', function () {
+    $item = trackedItem('volume', '100', 'Batman');
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1], ['id' => 2]]],
+        [
+            1 => issueDetailFixture(1, ['store_date' => '2026-12-30']),
+            2 => issueDetailFixture(2, ['store_date' => '2027-01-06']),
+        ],
+        $requested,
+    );
+    $checker = app(ReleaseCheckerService::class);
+
+    expect($checker->checkForUser($item->user))->toHaveCount(2);
+    expect($checker->checkForUser($item->user->fresh()))->toHaveCount(0);
+    expect(ComicNotification::count())->toBe(2);
+});
+
+it('sends released_today on release day after an earlier upcoming notice', function () {
+    $item = trackedItem('volume', '100', 'Batman');
+    $requested = [];
+    fakeComicVine(['issues' => [['id' => 1]]], [1 => issueDetailFixture(1, ['store_date' => '2026-12-24'])], $requested);
+    $checker = app(ReleaseCheckerService::class);
+
+    $checker->checkForUser($item->user);
+    $item->fresh()->update(['latest_known_issue_id' => null]);
+    $this->travelTo('2026-12-24 09:00:00');
+
+    expect($checker->checkForUser($item->user->fresh())->pluck('type')->all())->toBe(['released_today']);
 });
