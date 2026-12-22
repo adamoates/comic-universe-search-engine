@@ -67,6 +67,8 @@ services:
     working_dir: /client
     volumes:
       - ./client:/client
+      # Keep the container's Linux packages out of the host's client/node_modules.
+      - client_node_modules:/client/node_modules
     command: sh -c "npm ci && npm run dev"
     restart: unless-stopped
     environment:
@@ -78,3 +80,4 @@ services:
 
 volumes:
   pgdata:
+  client_node_modules:

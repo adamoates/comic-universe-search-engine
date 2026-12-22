@@ -34,15 +34,15 @@ cp .env.example .env
 Edit `.env` and set at least:
 
 ```
-COMIC_VINE_API_KEY=***   # required — Comic Vine search and details
+COMIC_VINE_API_KEY=your_key_here   # required: Comic Vine search and details
 ```
 
 Optional:
 
 ```
-MARVEL_PUBLIC_KEY=        *** Marvel search is disabled (503) without both keys
-MARVEL_PRIVATE_KEY=***
-GOOGLE_BOOKS_API_KEY=     *** raises the rate limit for /api/enrich/books*
+MARVEL_PUBLIC_KEY=        # Marvel search is disabled (503) without both keys
+MARVEL_PRIVATE_KEY=
+GOOGLE_BOOKS_API_KEY=     # raises the Google Books rate limit for /api/enrich/*
 DB_PASSWORD=secret        # matches the compose postgres defaults
 SANCTUM_STATEFUL_DOMAINS=localhost:8080,localhost:3000
 FRONTEND_URL=http://localhost:8080
