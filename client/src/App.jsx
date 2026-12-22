@@ -5,6 +5,27 @@ import "./App.css";
 
 const MARVEL_TYPES = ["character", "comic", "series"];
 
+// TEMPORARY: the Express API returns camelCase fields; the components read
+// the snake_case names Laravel/Eloquent will return. Map old names to new so
+// both backends work. Delete once the Express API (api/) is retired.
+const LEGACY_FIELD_MAP = {
+  comicVineId: "comic_vine_id",
+  resourceType: "resource_type",
+  trackedAt: "created_at",
+  createdAt: "created_at",
+  lastChecked: "last_checked",
+  latestKnownIssueId: "latest_known_issue_id",
+  releaseDate: "release_date",
+};
+
+const toSnakeFields = (record) => {
+  const out = { ...record };
+  for (const [legacy, current] of Object.entries(LEGACY_FIELD_MAP)) {
+    if (legacy in record && !(current in record)) out[current] = record[legacy];
+  }
+  return out;
+};
+
 function PowerBar({ label, value }) {
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
   return (
@@ -56,7 +77,7 @@ function App() {
     try {
       const res = await fetch("/api/releases/tracked");
       const data = await res.json();
-      setTrackedItems(data.tracked || []);
+      setTrackedItems((data.tracked || []).map(toSnakeFields));
     } catch (err) {
       console.error("Failed to fetch tracked items:", err.message);
     }
@@ -66,7 +87,7 @@ function App() {
     try {
       const res = await fetch("/api/releases/notifications");
       const data = await res.json();
-      setNotifications(data.notifications || []);
+      setNotifications((data.notifications || []).map(toSnakeFields));
       setUnreadCount(data.unread || 0);
     } catch (err) {
       console.error("Failed to fetch notifications:", err.message);
