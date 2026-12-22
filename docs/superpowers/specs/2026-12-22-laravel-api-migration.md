@@ -80,6 +80,7 @@ Client side: one `client/src/lib/api.js` helper wraps `fetch` with `credentials:
 | GET | `/api/enrich/isbn/{isbn}` | public | Google Books volume (404, 429 on rate limit) |
 | GET | `/api/enrich/book?title` | public | `{results}` |
 | GET | `/api/user` | auth | current user |
+| GET | `/api/session` | public | `{user}` (null when signed out); the SPA's startup check, so opening the app logs no 401 |
 | GET | `/api/releases/tracked` | auth | `{tracked: [...]}` |
 | POST | `/api/releases/track` | auth | 201 + the tracked item |
 | DELETE | `/api/releases/track/{id}` | auth | `{success: true}` (404 if not the user's) |
@@ -150,7 +151,7 @@ bootstrap/app.php                           statefulApi(), JSON exception render
 1. **Keep** the current components and look (dark theme, `App.css`, `index.css`).
 2. Add `src/lib/api.js` (see auth flow) and move every `fetch` in `App.jsx`, `ReleaseTracker.jsx` and
    `NotificationBell.jsx` onto it.
-3. Add `src/auth/AuthContext.jsx` (loads `/api/user` on start; `login`, `register`, `logout`) and
+3. Add `src/auth/AuthContext.jsx` (loads `/api/session` on start; `login`, `register`, `logout`) and
    `LoginForm.jsx` / `RegisterForm.jsx` in the existing dark style. No router needed: add a "Sign in" view
    next to the existing Search / Release Tracker views.
 4. When signed out: search works; Track buttons, the tracker and the notification bell show a sign-in prompt
