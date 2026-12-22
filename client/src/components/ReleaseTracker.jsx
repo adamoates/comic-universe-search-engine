@@ -112,14 +112,14 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
               )}
               <div className="tracked-info">
                 <h3>{item.name}</h3>
-                <span className="resource-type-badge">{item.resourceType}</span>
+                <span className="resource-type-badge">{item.resource_type}</span>
                 {item.publisher && (
                   <p className="tracked-publisher">{item.publisher}</p>
                 )}
                 <p className="tracked-meta">
-                  Tracked since {formatDate(item.trackedAt?.split("T")[0])}
-                  {item.lastChecked && (
-                    <> · Last checked {formatDate(item.lastChecked?.split("T")[0])}</>
+                  Tracked since {formatDate(item.created_at?.split("T")[0])}
+                  {item.last_checked && (
+                    <> · Last checked {formatDate(item.last_checked?.split("T")[0])}</>
                   )}
                 </p>
               </div>

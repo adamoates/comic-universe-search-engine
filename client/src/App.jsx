@@ -198,7 +198,7 @@ function App() {
 
   const isTracked = (comicVineId, resourceType) => {
     return trackedItems.some(
-      (t) => t.comicVineId === String(comicVineId) && t.resourceType === resourceType
+      (t) => t.comic_vine_id === String(comicVineId) && t.resource_type === resourceType
     );
   };
 
@@ -350,8 +350,8 @@ function App() {
                           ? untrackItem(
                               trackedItems.find(
                                 (t) =>
-                                  t.comicVineId === String(selected.id) &&
-                                  t.resourceType === getTrackableType()
+                                  t.comic_vine_id === String(selected.id) &&
+                                  t.resource_type === getTrackableType()
                               )?.id
                             )
                           : trackItem(selected, getTrackableType())
@@ -523,8 +523,8 @@ function App() {
                             if (isTracked(item.id, getTrackableType())) {
                               const tracked = trackedItems.find(
                                 (t) =>
-                                  t.comicVineId === String(item.id) &&
-                                  t.resourceType === getTrackableType()
+                                  t.comic_vine_id === String(item.id) &&
+                                  t.resource_type === getTrackableType()
                               );
                               if (tracked) untrackItem(tracked.id);
                             } else {
