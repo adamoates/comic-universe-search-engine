@@ -66,10 +66,8 @@ describe("AuthContext", () => {
         signedIn = false;
         return Promise.resolve(fakeResponse(204, null));
       }
-      if (url === "/api/user") {
-        return signedIn
-          ? Promise.resolve(fakeResponse(200, USER))
-          : Promise.resolve(fakeResponse(401, { error: "Unauthenticated" }));
+      if (url === "/api/session") {
+        return Promise.resolve(fakeResponse(200, { user: signedIn ? USER : null }));
       }
       return Promise.resolve(fakeResponse(404, {}));
     });
@@ -81,7 +79,7 @@ describe("AuthContext", () => {
     vi.unstubAllGlobals();
   });
 
-  it("resolves user=null on 401 without throwing or logging", async () => {
+  it("resolves user=null when signed out without throwing or logging", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     signedIn = false;
 
@@ -94,7 +92,7 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(screen.getByTestId("state").textContent).toBe("signed-out");
     });
-    expect(requests.some((r) => r.url === "/api/user")).toBe(true);
+    expect(requests.some((r) => r.url === "/api/session")).toBe(true);
     const logged = consoleError.mock.calls.flat().join(" ");
     expect(logged).not.toMatch(/401|Unauthenticated|ApiError/);
     consoleError.mockRestore();
@@ -120,7 +118,7 @@ describe("AuthContext", () => {
     expect(loginCall.method).toBe("POST");
     expect(loginCall.body).toEqual({ email: "ada@example.com", password: "secret123" });
     // The user was refetched after the successful login.
-    expect(requests.filter((r) => r.url === "/api/user").length).toBeGreaterThanOrEqual(2);
+    expect(requests.filter((r) => r.url === "/api/session").length).toBeGreaterThanOrEqual(2);
   });
 
   it("register posts the form then refetches the user", async () => {

@@ -3,16 +3,16 @@ import { apiGet, apiPost } from "../lib/api";
 
 const AuthContext = createContext(null);
 
-// Loads the signed-in user from /api/user on mount. A 401 (the normal
-// signed-out case) resolves to user = null quietly — no console noise.
+// Loads the signed-in user from /api/session on mount. Signed out is a 200
+// with user = null, so the browser never logs a 401 just for opening the app.
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchUser = useCallback(async () => {
     try {
-      const data = await apiGet("/api/user");
-      setUser(data);
+      const data = await apiGet("/api/session");
+      setUser(data?.user ?? null);
     } catch {
       setUser(null);
     } finally {
