@@ -524,7 +524,12 @@ function App() {
                     <div
                       key={item.id}
                       className="result-card"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => fetchDetail(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") fetchDetail(item);
+                      }}
                     >
                       {item.image && (
                         <img

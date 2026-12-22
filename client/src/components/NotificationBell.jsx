@@ -1,7 +1,19 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 function NotificationBell({ notifications, unread, onRefresh }) {
   const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [open]);
 
   const csrfToken = () =>
     document.querySelector('meta[name="csrf-token"]')?.content ?? "";
@@ -47,7 +59,7 @@ function NotificationBell({ notifications, unread, onRefresh }) {
   };
 
   return (
-    <div className="notification-bell-container">
+    <div className="notification-bell-container" ref={containerRef}>
       <button
         className="notification-bell"
         onClick={() => setOpen(!open)}
