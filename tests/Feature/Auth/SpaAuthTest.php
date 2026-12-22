@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 
 /*
 |--------------------------------------------------------------------------
@@ -122,4 +125,39 @@ test('rejects resetting the password with an invalid token', function () {
 
     // T1c's exception layer renders the 422 `{error}` body.
     $response->assertStatus(422);
+});
+
+test('resets the password with a valid token', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    $this->withHeader('Referer', 'http://localhost:3000')
+        ->postJson('/forgot-password', ['email' => $user->email])
+        ->assertOk();
+
+    Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+        config(['app.frontend_url' => 'https://comics.example']);
+        expect($notification->toMail($user)->actionUrl)->toStartWith('https://comics.example/reset-password/');
+
+        $this->withHeader('Referer', 'http://localhost:3000')
+            ->postJson('/reset-password', [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'new-password-123',
+                'password_confirmation' => 'new-password-123',
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['status']);
+
+        expect(Hash::check('new-password-123', $user->fresh()->password))->toBeTrue();
+
+        return true;
+    });
+});
+
+test('returns the shared error body for guests on /api/user', function () {
+    $this->withHeader('Referer', 'http://localhost:3000')
+        ->getJson('/api/user')
+        ->assertStatus(401)
+        ->assertExactJson(['error' => 'Unauthenticated']);
 });

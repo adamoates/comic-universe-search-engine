@@ -25,7 +25,7 @@ class AppServiceProvider extends ServiceProvider
 
         // The SPA owns the reset page; point the notification at the frontend.
         ResetPassword::createUrlUsing(fn ($notifiable, string $token) => rtrim(
-            env('FRONTEND_URL', 'http://localhost:3000'), '/'
+            config('app.frontend_url'), '/'
         ).'/reset-password/'.$token.'?email='.urlencode($notifiable->getEmailForPasswordReset()));
     }
 }
