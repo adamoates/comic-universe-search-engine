@@ -17,8 +17,6 @@ jobs:
     runs-on: docker
     container:
       image: php:8.4-cli
-    # The suite is red until ticket T1a switches tests to SQLite; drop this then (ticket T15).
-    continue-on-error: true
     steps:
       - name: Tools for checkout and composer
         run: |
