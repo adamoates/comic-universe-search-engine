@@ -296,3 +296,34 @@ test('check forgets the upcoming cache', function () {
 
     $this->assertFalse(Cache::has("releases:upcoming:{$user->id}"));
 });
+
+test('tracking or untracking an item clears the cached upcoming list', function () {
+    $user = User::factory()->create();
+    Cache::put("releases:upcoming:{$user->id}", [['id' => 9]], 900);
+
+    $id = $this->actingAs($user, 'sanctum')
+        ->postJson('/api/releases/track', ['comicVineId' => '4050', 'resourceType' => 'volume', 'name' => 'Saga'])
+        ->assertCreated()
+        ->json('id');
+    expect(Cache::has("releases:upcoming:{$user->id}"))->toBeFalse();
+
+    Cache::put("releases:upcoming:{$user->id}", [['id' => 9]], 900);
+    $this->actingAs($user, 'sanctum')->deleteJson("/api/releases/track/{$id}")->assertOk();
+    expect(Cache::has("releases:upcoming:{$user->id}"))->toBeFalse();
+});
+
+test('track rejects malformed ids and images with 422 instead of crashing', function (array $body) {
+    $user = User::factory()->create();
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/releases/track', array_merge(['resourceType' => 'volume', 'name' => 'Saga', 'comicVineId' => '4050'], $body))
+        ->assertStatus(422)
+        ->assertJsonStructure(['error']);
+
+    expect(TrackedItem::count())->toBe(0);
+})->with([
+    'array id' => [['comicVineId' => ['x']]],
+    'non-numeric id' => [['comicVineId' => 'abc']],
+    'numeric image' => [['image' => 42]],
+    'overlong name' => [['name' => str_repeat('a', 256)]],
+]);

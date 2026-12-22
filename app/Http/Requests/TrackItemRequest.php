@@ -43,11 +43,11 @@ class TrackItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'comic_vine_id' => ['required'],
+            'comic_vine_id' => ['required', 'regex:/^\d{1,20}$/'],
             'resource_type' => ['required', 'in:volume,character,story_arc'],
-            'name' => ['required', 'max:255'],
-            'image' => ['nullable'],
-            'publisher' => ['nullable', 'string'],
+            'name' => ['required', 'string', 'max:255'],
+            'image' => ['nullable', 'string', 'max:2048'],
+            'publisher' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -61,6 +61,7 @@ class TrackItemRequest extends FormRequest
             'resource_type.required' => 'comicVineId, resourceType, and name are required',
             'name.required' => 'comicVineId, resourceType, and name are required',
             'resource_type.in' => 'Invalid resourceType. Allowed: volume, character, story_arc',
+            'comic_vine_id.regex' => 'comicVineId must be a numeric Comic Vine id',
         ];
     }
 }

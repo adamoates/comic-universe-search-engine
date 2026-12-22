@@ -57,6 +57,8 @@ class ReleaseController extends Controller
             ],
         );
 
+        Cache::forget(self::upcomingCacheKey($user));
+
         return response()->json($item, 201);
     }
 
@@ -73,6 +75,7 @@ class ReleaseController extends Controller
         }
 
         $item->delete();
+        Cache::forget(self::upcomingCacheKey($request->user()));
 
         return response()->json(['success' => true]);
     }
