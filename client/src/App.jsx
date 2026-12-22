@@ -399,12 +399,15 @@ function App() {
                       <p className="meta-info">Pages: {selected.page_count}</p>
                     )}
                     {selected.deck && <p className="deck">{selected.deck}</p>}
-                    {selected.description && (
-                      <div className="description">
-                        {stripHtml(selected.description).slice(0, 1000)}
-                        {stripHtml(selected.description).length > 1000 && "..."}
-                      </div>
-                    )}
+                    {selected.description && (() => {
+                      const text = stripHtml(selected.description);
+                      return (
+                        <div className="description">
+                          {text.slice(0, 1000)}
+                          {text.length > 1000 && "..."}
+                        </div>
+                      );
+                    })()}
                     {selected.publisher && (
                       <p className="publisher">Publisher: {selected.publisher.name}</p>
                     )}
