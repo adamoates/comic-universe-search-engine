@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /*
@@ -17,6 +18,20 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+/*
+|--------------------------------------------------------------------------
+| Global Before Each
+|--------------------------------------------------------------------------
+|
+| Tests never hit the network: any real HTTP request fails the test unless
+| it is faked with Http::fake().
+|
+*/
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -40,7 +55,7 @@ expect()->extend('toBeOne', function () {
 |
 | While Pest is very powerful out-of-the-box, you may have some testing code specific to your
 | project that you don't want to repeat in every file. Here you can also expose helpers as
-| global functions to help you to reduce the number of lines of code in your test files.
+| global functions to help you to reduce the lines of code in your test files.
 |
 */
 
