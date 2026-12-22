@@ -48,15 +48,20 @@ Claude (PM) ──writes/loads cards──► Hermes kanban board "comic-laravel
 |---|---|---|---|
 | Project manager, final gate | — (Claude Code session) | Claude Opus 5.5 | Prereqs, card creation, merges, unblocking, browser checks |
 | Architect | `architect` | `claude-sonnet-5-5` (anthropic) | Auth, exception layer, release-checker port, Docker |
-| Backend engineer | `engineer` | `qwen4-35b-a3b-mlx` (lmstudio) | Service ports, controllers, command |
-| Data engineer | `data-engineer` | `qwen4-35b-a3b-mlx` (lmstudio) | Models, migrations, factories |
-| Frontend engineer | `frontend-engineer` | `qwen/qwen3.6-35b-a3b` (lmstudio) | React tickets |
-| Reviewer | `reviewer` | `qwen/qwen3.6-35b-a3b` (lmstudio) | First-pass review of every card |
+| Backend engineer | `engineer` | `qwen4` (lmstudio, MacBook Pro) | Service ports, controllers, command |
+| Data engineer | `data-engineer` | `qwen4` (lmstudio, MacBook Pro) | Models, migrations, factories |
+| Frontend engineer | `frontend-engineer` | `qwen4` (lmstudio, MacBook Pro) | React tickets |
+| Reviewer | `reviewer` | `qwen/qwen3.6-35b-a3b` (lmstudio, Mac mini) | First-pass review of every card |
 | Fallback | any | `qwen3-coder` (ollama, Mac :11434) | When LM Studio is down or busy |
+
+Qwen4 (`qwen4-35b-a3b-mlx`, loaded in LM Studio as `qwen4`, 131k context) runs on the MacBook Pro and is
+the strongest local model, so it does all local writing work. Always use the loaded name `qwen4`: the long
+model key can make LM Studio load a second 60 GB copy. The reviewer stays on the Mac mini's `qwen3.6` so
+reviews come from a different model and the two machines share the load.
 
 Not used: the k3s LiteLLM models (`qwen2.5-instruct:1.5b`, `llama3.2:3b`) are too small for code work.
 The profiles' current defaults (`qwen/qwen3-coder-30b`, `qwen/qwen3.8-27b`) are not served by LM Studio
-today, so P2 re-points them; until then every card carries an explicit `--model/--provider`.
+today, so P2 re-pointed them (done 2026-12-22).
 
 ---
 
@@ -102,7 +107,7 @@ These change shared infrastructure, so Claude does them, each with the user's go
 ### P2: Hermes workspace and models
 - [ ] `git clone git@mac-mini.tailda35b1.ts.net:adamoates/comic-universe-search-engine.git ~/Code/comic-universe-search-engine`, checkout `develop`. Hermes sees it as `/workspace/comic-universe-search-engine`.
 - [ ] `hermes project create comic --repo /workspace/comic-universe-search-engine` (or the equivalent flags `hermes project create --help` shows); `hermes kanban boards create comic-laravel`; `boards set-default-workdir comic-laravel /workspace/comic-universe-search-engine`.
-- [ ] Set `model.default` to an LM Studio model that is actually served (`qwen4-35b-a3b-mlx` / `qwen/qwen3.6-35b-a3b`) in the engineer, data-engineer, frontend-engineer and reviewer profiles; add `qwen3-coder` on Ollama as `fallback`.
+- [ ] Set `model.default` to `qwen4` in the engineer, data-engineer and frontend-engineer profiles and `qwen/qwen3.6-35b-a3b` in reviewer; add `qwen3-coder` on Ollama as `fallback`.
 
 ### P3: PHP inside the Hermes container
 - [ ] Build `hermes-php:stable` from `FROM nousresearch/hermes-agent:stable` + `apt-get install php8.4-cli php8.4-sqlite3 php8.4-xml php8.4-mbstring php8.4-curl php8.4-zip unzip composer`; switch `~/hermes/docker-compose.yml` to it; restart.
@@ -136,7 +141,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T1a: Test environment and Inertia removal
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: P5 · branch `hermes/t1a`
+**Card:** assignee `engineer` · model `qwen4` · parents: P5 · branch `hermes/t1a`
 
 **Files:**
 - Modify: `phpunit.xml`, `composer.json`, `package.json` (root), `bootstrap/app.php`, `routes/web.php`, `tests/Pest.php`
@@ -191,7 +196,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T2: Models, relations, factories
 
-**Card:** assignee `data-engineer` · model `qwen4-35b-a3b-mlx` · parents: P5 (runs alongside T1a) · branch `hermes/t2`
+**Card:** assignee `data-engineer` · model `qwen4` · parents: P5 (runs alongside T1a) · branch `hermes/t2`
 
 **Files:**
 - Modify: `app/Models/TrackedItem.php`, `app/Models/ComicNotification.php`, `app/Models/User.php`, `database/factories/*`
@@ -206,7 +211,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T3: ComicVineService
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T1c, T2 · branch `hermes/t3`
+**Card:** assignee `engineer` · model `qwen4` · parents: T1c, T2 · branch `hermes/t3`
 
 **Files:**
 - Create: `app/Services/ComicVineService.php`, `tests/Unit/Services/ComicVineServiceTest.php`
@@ -245,7 +250,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T5: MarvelService
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T1c, T2 · branch `hermes/t5`
+**Card:** assignee `engineer` · model `qwen4` · parents: T1c, T2 · branch `hermes/t5`
 
 **Files:**
 - Create: `app/Services/MarvelService.php`, `tests/Unit/Services/MarvelServiceTest.php`
@@ -261,7 +266,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T6: SuperHeroService and GoogleBooksService
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T1c, T2 · branch `hermes/t6`
+**Card:** assignee `engineer` · model `qwen4` · parents: T1c, T2 · branch `hermes/t6`
 
 **Files:**
 - Create: `app/Services/SuperHeroService.php`, `app/Services/GoogleBooksService.php`, `tests/Unit/Services/SuperHeroServiceTest.php`, `tests/Unit/Services/GoogleBooksServiceTest.php`
@@ -276,7 +281,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T7: SearchController
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T3 · branch `hermes/t7`
+**Card:** assignee `engineer` · model `qwen4` · parents: T3 · branch `hermes/t7`
 
 **Files:**
 - Create: `app/Http/Controllers/SearchController.php`, `app/Http/Requests/SearchRequest.php`, `tests/Feature/Api/SearchTest.php`
@@ -291,7 +296,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T8: Marvel and Enrichment controllers
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T5, T6 · branch `hermes/t8`
+**Card:** assignee `engineer` · model `qwen4` · parents: T5, T6 · branch `hermes/t8`
 
 **Files:**
 - Create: `app/Http/Controllers/MarvelController.php`, `app/Http/Controllers/EnrichmentController.php`, `app/Http/Requests/MarvelSearchRequest.php`, `app/Http/Requests/BookSearchRequest.php`, `tests/Feature/Api/MarvelTest.php`, `tests/Feature/Api/EnrichmentTest.php`
@@ -305,7 +310,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T9: ReleaseController and tracking
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T1b, T4 · branch `hermes/t9`
+**Card:** assignee `engineer` · model `qwen4` · parents: T1b, T4 · branch `hermes/t9`
 
 **Files:**
 - Create: `app/Http/Controllers/ReleaseController.php`, `app/Http/Requests/TrackItemRequest.php`, `tests/Feature/Api/ReleasesTest.php`
@@ -321,7 +326,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T10: NotificationController
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T9 · branch `hermes/t10`
+**Card:** assignee `engineer` · model `qwen4` · parents: T9 · branch `hermes/t10`
 
 **Files:**
 - Create: `app/Http/Controllers/NotificationController.php`, `tests/Feature/Api/NotificationsTest.php`
@@ -335,7 +340,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T11: releases:check command and schedule
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T4 · branch `hermes/t11`
+**Card:** assignee `engineer` · model `qwen4` · parents: T4 · branch `hermes/t11`
 
 **Files:**
 - Create: `app/Console/Commands/CheckReleases.php`, `tests/Feature/Console/CheckReleasesTest.php`
@@ -349,7 +354,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T12: SPA api client
 
-**Card:** assignee `frontend-engineer` · model `qwen/qwen3.6-35b-a3b` · parents: T1b · branch `hermes/t12`
+**Card:** assignee `frontend-engineer` · model `qwen4` · parents: T1b · branch `hermes/t12`
 
 **Files:**
 - Create: `client/src/lib/api.js`, `client/src/lib/api.test.js`
@@ -365,7 +370,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T13: SPA sign-in and signed-out states
 
-**Card:** assignee `frontend-engineer` · model `qwen/qwen3.6-35b-a3b` · parents: T12 · branch `hermes/t13`
+**Card:** assignee `frontend-engineer` · model `qwen4` · parents: T12 · branch `hermes/t13`
 
 **Files:**
 - Create: `client/src/auth/AuthContext.jsx`, `client/src/auth/LoginForm.jsx`, `client/src/auth/RegisterForm.jsx`, `client/src/auth/AuthContext.test.jsx`
@@ -395,7 +400,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ### Task T15: Cutover and cleanup
 
-**Card:** assignee `engineer` · model `qwen4-35b-a3b-mlx` · parents: T14 · branch `hermes/t15` · **Claude runs the end-to-end check**
+**Card:** assignee `engineer` · model `qwen4` · parents: T14 · branch `hermes/t15` · **Claude runs the end-to-end check**
 
 **Files:**
 - Delete: `api/`, `client/Dockerfile` (dev image replaced by compose `client` service config if needed)
@@ -410,7 +415,7 @@ T2 runs alongside T1a. T3/T5/T6 run in parallel after T1c and T2. Frontend T12 s
 
 ```bash
 hermes kanban --board comic-laravel create "T3 — ComicVineService" \
-  --assignee engineer --model qwen4-35b-a3b-mlx --provider lmstudio \
+  --assignee engineer --model qwen4 --provider lmstudio \
   --project comic --workspace worktree --branch hermes/t3 \
   --parent <T1c-id> --parent <T2-id> \
   --max-runtime 2h --max-retries 2 --goal --goal-max-turns 120 \
