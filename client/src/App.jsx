@@ -195,10 +195,14 @@ function App() {
 
   const untrackItem = async (id) => {
     try {
-      await fetch(`/api/releases/track/${id}`, {
+      const res = await fetch(`/api/releases/track/${id}`, {
         method: "DELETE",
         headers: { "X-CSRF-TOKEN": csrfToken() },
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Failed to untrack (${res.status})`);
+      }
       fetchTracked();
     } catch (err) {
       setError(err.message);

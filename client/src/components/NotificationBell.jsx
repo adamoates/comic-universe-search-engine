@@ -7,19 +7,29 @@ function NotificationBell({ notifications, unread, onRefresh }) {
     document.querySelector('meta[name="csrf-token"]')?.content ?? "";
 
   const markRead = async (id) => {
-    await fetch(`/api/releases/notifications/${id}/read`, {
-      method: "PUT",
-      headers: { "X-CSRF-TOKEN": csrfToken() },
-    });
-    onRefresh();
+    try {
+      const res = await fetch(`/api/releases/notifications/${id}/read`, {
+        method: "PUT",
+        headers: { "X-CSRF-TOKEN": csrfToken() },
+      });
+      if (!res.ok) throw new Error(`Failed to mark read (${res.status})`);
+      onRefresh();
+    } catch (err) {
+      console.error("markRead failed:", err.message);
+    }
   };
 
   const markAllRead = async () => {
-    await fetch("/api/releases/notifications/read-all", {
-      method: "PUT",
-      headers: { "X-CSRF-TOKEN": csrfToken() },
-    });
-    onRefresh();
+    try {
+      const res = await fetch("/api/releases/notifications/read-all", {
+        method: "PUT",
+        headers: { "X-CSRF-TOKEN": csrfToken() },
+      });
+      if (!res.ok) throw new Error(`Failed to mark all read (${res.status})`);
+      onRefresh();
+    } catch (err) {
+      console.error("markAllRead failed:", err.message);
+    }
   };
 
   const formatTime = (dateStr) => {
