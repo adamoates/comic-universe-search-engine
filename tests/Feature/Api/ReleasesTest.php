@@ -5,6 +5,7 @@ use App\Models\TrackedItem;
 use App\Models\User;
 use App\Services\ReleaseCheckerService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 
 /*
 |--------------------------------------------------------------------------
@@ -12,11 +13,67 @@ use Illuminate\Support\Facades\Cache;
 |
 | GET /api/releases/tracked, POST /api/releases/track,
 | DELETE /api/releases/track/{id}, GET /api/releases/upcoming,
-| POST /api/releases/check. All auth:sanctum and per-user; messages come
-| from api/routes/releases.js, the upcoming merge and cache from the T9
-| ticket. ReleaseCheckerService is always mocked.
+| GET /api/releases/new-this-week, POST /api/releases/check. All
+| auth:sanctum and per-user; messages come from api/routes/releases.js,
+| the upcoming merge and cache from the T9 ticket, and the
+| new-this-week contract from the release-alerts spec (F4).
+| ReleaseCheckerService is mocked except where the endpoint contract
+| itself is under test.
 |--------------------------------------------------------------------------
 */
+
+/**
+ * A Comic Vine issue detail fixture for the new-this-week endpoint tests
+ * (store date inside the 2026-12-17..2026-12-23 week when "now" is
+ * 2026-12-23).
+ */
+function newThisWeekIssue(int $id, int $volumeId, string $volumeName, string $storeDate): array
+{
+    return [
+        'id' => $id,
+        'name' => "{$volumeName} #{$id}",
+        'issue_number' => (string) $id,
+        'store_date' => $storeDate,
+        'cover_date' => '2026-10-01',
+        'volume' => ['id' => $volumeId, 'name' => $volumeName],
+        'image' => ['medium_url' => "https://example.com/issue-{$id}.jpg"],
+        'deck' => "Deck for issue {$id}",
+    ];
+}
+
+/**
+ * Fake the Comic Vine volume-issue list and per-issue detail endpoints
+ * for the new-this-week tests. $volumes maps volume id => list of issue
+ * detail fixtures.
+ *
+ * @param  array<int, list<array<string, mixed>>>  $volumes
+ */
+function fakeComicVineNewThisWeek(array $volumes): void
+{
+    $details = [];
+    foreach ($volumes as $volumeId => $issues) {
+        foreach ($issues as $issue) {
+            $details[$issue['id']] = $issue;
+        }
+    }
+
+    Http::fake([
+        'comicvine.gamespot.com/api/volume/4050-*' => function ($request) use ($volumes) {
+            preg_match('#volume/4050-(\d+)#', $request->url(), $matches);
+            $volumeId = (int) ($matches[1] ?? 0);
+
+            return Http::response(['results' => [
+                'issues' => array_map(fn (array $issue) => ['id' => $issue['id']], $volumes[$volumeId] ?? []),
+            ]]);
+        },
+        'comicvine.gamespot.com/api/issue/4000-*' => function ($request) use ($details) {
+            preg_match('#issue/4000-(\d+)#', $request->url(), $matches);
+            $id = (int) ($matches[1] ?? 0);
+
+            return Http::response(['results' => $details[$id] ?? null]);
+        },
+    ]);
+}
 
 test('guests get 401 on every release endpoint', function () {
     $this->getJson('/api/releases/tracked')->assertStatus(401);
@@ -24,6 +81,17 @@ test('guests get 401 on every release endpoint', function () {
     $this->deleteJson('/api/releases/track/1')->assertStatus(401);
     $this->getJson('/api/releases/upcoming')->assertStatus(401);
     $this->postJson('/api/releases/check')->assertStatus(401);
+});
+
+test('a guest gets the 401 error shape on new-this-week, with and without the JSON Accept header', function () {
+    $this->getJson('/api/releases/new-this-week')
+        ->assertStatus(401)
+        ->assertExactJson(['error' => 'Unauthenticated']);
+
+    $this->withHeaders(['Accept' => 'text/html'])
+        ->get('/api/releases/new-this-week')
+        ->assertStatus(401)
+        ->assertExactJson(['error' => 'Unauthenticated']);
 });
 
 test('track creates a tracked item for the user', function () {
@@ -327,3 +395,129 @@ test('track rejects malformed ids and images with 422 instead of crashing', func
     'numeric image' => [['image' => 42]],
     'overlong name' => [['name' => str_repeat('a', 256)]],
 ]);
+
+test('new-this-week returns an empty list for a user with no tracked volumes', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    config(['comic_vine.api_key' => 'test-key']);
+
+    $user = User::factory()->create();
+    Http::fake();
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertExactJson(['releases' => []]);
+
+    Http::assertNothingSent();
+});
+
+test('new-this-week returns the spec Release shape for a tracked volume', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    config(['comic_vine.api_key' => 'test-key']);
+
+    $user = User::factory()->create();
+    $item = TrackedItem::factory()->volume()->for($user)->create([
+        'comic_vine_id' => '3005',
+        'name' => 'Batman',
+    ]);
+
+    fakeComicVineNewThisWeek([
+        3005 => [newThisWeekIssue(4001, 3005, 'Batman', '2026-12-20')],
+    ]);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertExactJson(['releases' => [[
+            'id' => 4001,
+            'name' => 'Batman #4001',
+            'issueNumber' => '4001',
+            'storeDate' => '2026-12-20',
+            'coverDate' => '2026-10-01',
+            'releaseDate' => '2026-12-20',
+            'image' => ['medium_url' => 'https://example.com/issue-4001.jpg'],
+            'volume' => ['id' => 3005, 'name' => 'Batman'],
+            'volumeName' => 'Batman',
+            'trackedItemId' => $item->id,
+        ]]]);
+});
+
+test('new-this-week only shows the signed-in user volumes', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    config(['comic_vine.api_key' => 'test-key']);
+
+    $alice = User::factory()->create();
+    $bob = User::factory()->create();
+    TrackedItem::factory()->volume()->for($alice)->create(['comic_vine_id' => '3005', 'name' => 'Batman']);
+    TrackedItem::factory()->volume()->for($bob)->create(['comic_vine_id' => '3006', 'name' => 'Saga']);
+
+    fakeComicVineNewThisWeek([
+        3005 => [newThisWeekIssue(4001, 3005, 'Batman', '2026-12-20')],
+        3006 => [newThisWeekIssue(4002, 3006, 'Saga', '2026-12-21')],
+    ]);
+
+    $this->actingAs($alice, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertJsonCount(1, 'releases')
+        ->assertJsonPath('releases.0.id', 4001)
+        ->assertJsonPath('releases.0.volumeName', 'Batman');
+
+    $this->actingAs($bob, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertJsonCount(1, 'releases')
+        ->assertJsonPath('releases.0.id', 4002)
+        ->assertJsonPath('releases.0.volumeName', 'Saga');
+});
+
+test('new-this-week is cached per user and cleared by track, untrack and check', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    config(['comic_vine.api_key' => 'test-key']);
+
+    $user = User::factory()->create();
+    $item = TrackedItem::factory()->volume()->for($user)->create([
+        'comic_vine_id' => '3005',
+        'name' => 'Batman',
+    ]);
+
+    fakeComicVineNewThisWeek([
+        3005 => [newThisWeekIssue(4001, 3005, 'Batman', '2026-12-20')],
+    ]);
+
+    $key = "releases:new-this-week:{$user->id}";
+
+    // First request fetches from Comic Vine and caches the result.
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertJsonCount(1, 'releases');
+    $this->assertTrue(Cache::has($key));
+    $sent = count(Http::recorded());
+    $this->assertGreaterThan(0, $sent);
+
+    // Second request is served from the cache: no new HTTP calls.
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/releases/new-this-week')
+        ->assertOk()
+        ->assertJsonCount(1, 'releases');
+    $this->assertCount($sent, Http::recorded());
+
+    // track forgets the cache
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/releases/track', ['comicVineId' => '3005', 'resourceType' => 'volume', 'name' => 'Batman'])
+        ->assertCreated();
+    $this->assertFalse(Cache::has($key));
+
+    // untrack forgets the cache
+    $this->actingAs($user, 'sanctum')->getJson('/api/releases/new-this-week')->assertOk();
+    $this->assertTrue(Cache::has($key));
+    $this->actingAs($user, 'sanctum')->deleteJson("/api/releases/track/{$item->id}")->assertOk();
+    $this->assertFalse(Cache::has($key));
+
+    // check forgets the cache
+    $this->actingAs($user, 'sanctum')->getJson('/api/releases/new-this-week')->assertOk();
+    $this->assertTrue(Cache::has($key));
+    $this->actingAs($user, 'sanctum')->postJson('/api/releases/check')->assertOk();
+    $this->assertFalse(Cache::has($key));
+});

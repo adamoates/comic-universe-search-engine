@@ -40,6 +40,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/releases/track', [ReleaseController::class, 'track']);
     Route::delete('/releases/track/{id}', [ReleaseController::class, 'untrack'])->whereNumber('id');
     Route::get('/releases/upcoming', [ReleaseController::class, 'upcoming']);
+    Route::get('/releases/new-this-week', [ReleaseController::class, 'newThisWeek']);
     Route::post('/releases/check', [ReleaseController::class, 'check']);
 });
 
