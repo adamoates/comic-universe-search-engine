@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\ComicNotification;
+use App\Models\TrackedItem;
 use App\Models\User;
 use App\Services\ReleaseCheckerService;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Http;
 
 /*
 ||--------------------------------------------------------------------------
@@ -71,4 +73,31 @@ it('schedules the check daily at 08:00 without overlapping', function () {
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('0 8 * * *')
         ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('counts both kinds of notification', function () {
+    config(['comic_vine.api_key' => 'test-key']);
+    $this->travelTo('2026-12-23 12:00:00');
+    $user = User::factory()->create();
+    TrackedItem::factory()->volume()->create([
+        'user_id' => $user->id, 'comic_vine_id' => '100', 'name' => 'Batman',
+    ]);
+    $detail = fn (int $id, string $date) => [
+        'id' => $id, 'name' => null, 'issue_number' => (string) $id, 'store_date' => $date,
+        'cover_date' => $date, 'volume' => ['id' => 100, 'name' => 'Batman'], 'image' => null, 'deck' => null,
+    ];
+    Http::fake([
+        'comicvine.gamespot.com/api/volume/4050-*' => Http::response([
+            'results' => ['issues' => [['id' => 1], ['id' => 2]]],
+        ]),
+        'comicvine.gamespot.com/api/issue/4000-1*' => Http::response(['results' => $detail(1, '2026-12-21')]),
+        'comicvine.gamespot.com/api/issue/4000-2*' => Http::response(['results' => $detail(2, '2026-12-30')]),
+    ]);
+
+    $this->artisan('releases:check')
+        ->expectsOutput('Created 2 notification(s).')
+        ->assertExitCode(0);
+
+    expect(ComicNotification::orderBy('comic_vine_id')->pluck('type')->all())
+        ->toBe(['new_this_week', 'upcoming']);
 });

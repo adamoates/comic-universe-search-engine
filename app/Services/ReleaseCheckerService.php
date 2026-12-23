@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\ComicNotification;
 use App\Models\TrackedItem;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -260,7 +261,56 @@ class ReleaseCheckerService
             }
         }
 
+        foreach ($user->trackedItems as $item) {
+            try {
+                foreach ($this->newThisWeekFor($item) as $release) {
+                    $notification = $this->notifyNewThisWeek($user, $item, $release);
+
+                    if ($notification) {
+                        $created->push($notification);
+                    }
+                }
+            } catch (Throwable $e) {
+                Log::error("New this week check failed for {$item->name}: {$e->getMessage()}");
+            }
+        }
+
         return $created;
+    }
+
+    /**
+     * Create the new_this_week notification for a release unless the user
+     * already has any notification for that issue. A concurrent run that
+     * wins the unique index counts as already notified.
+     *
+     * @param  array<string, mixed>  $release
+     */
+    private function notifyNewThisWeek(User $user, TrackedItem $item, array $release): ?ComicNotification
+    {
+        $alreadyNotified = ComicNotification::where('user_id', $user->id)
+            ->where('resource_type', 'issue')
+            ->where('comic_vine_id', (string) $release['id'])
+            ->exists();
+
+        if ($alreadyNotified) {
+            return null;
+        }
+
+        try {
+            return ComicNotification::create([
+                'user_id' => $user->id,
+                'type' => 'new_this_week',
+                'title' => $release['name'].' #'.($release['issueNumber'] ?: '?'),
+                'message' => "New this week from \"{$item->name}\"",
+                'resource_type' => 'issue',
+                'comic_vine_id' => (string) $release['id'],
+                'release_date' => $release['releaseDate'],
+                'image' => $release['image'],
+                'read' => false,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return null;
+        }
     }
 
     /**
