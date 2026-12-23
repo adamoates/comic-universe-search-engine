@@ -63,12 +63,11 @@ class ReleaseCheckerService
         foreach ($detailed as $detail) {
             $storeDate = $detail['store_date'] ?? null;
             $coverDate = $detail['cover_date'] ?? null;
+            $date = $this->pickReleaseDate($storeDate, $coverDate);
 
-            if (! $storeDate && ! $coverDate) {
+            if ($date === null) {
                 continue;
             }
-
-            $date = $storeDate ?: $coverDate;
 
             $releases[] = [
                 'id' => $detail['id'],
@@ -94,6 +93,95 @@ class ReleaseCheckerService
         );
 
         return $releases;
+    }
+
+    /**
+     * The issues of a tracked volume released in the last 7 days
+     * (today-6..today, release date = store date or cover date), in the
+     * spec's Release shape, newest date first and ties by id descending.
+     * Only volumes are scanned: characters and story arcs return []
+     * without any HTTP call. A failing volume list or issue detail is
+     * logged and skipped, never thrown.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function newThisWeekFor(TrackedItem $item): array
+    {
+        if ($item->resource_type !== 'volume') {
+            return [];
+        }
+
+        $today = now()->toDateString();
+        $weekStart = now()->subDays(6)->toDateString();
+
+        try {
+            $issues = $this->listIssues($item);
+        } catch (Throwable $e) {
+            Log::error("Failed to fetch issues for {$item->resource_type} {$item->comic_vine_id}: {$e->getMessage()}");
+
+            return [];
+        }
+
+        $releases = [];
+
+        foreach (array_slice($issues, -10) as $issue) {
+            try {
+                $detail = $this->comicVine->issueDetail((int) $issue['id']);
+            } catch (Throwable $e) {
+                // Skip issues we can't fetch, like upcomingFor().
+                Log::error("Failed to fetch issue details for {$item->resource_type} {$item->comic_vine_id} issue {$issue['id']}: {$e->getMessage()}");
+
+                continue;
+            }
+
+            if (! $detail) {
+                continue;
+            }
+
+            $storeDate = $detail['store_date'] ?? null;
+            $coverDate = $detail['cover_date'] ?? null;
+            $releaseDate = $this->pickReleaseDate($storeDate, $coverDate);
+
+            // Undated, older than the week, or still in the future: not
+            // "new this week" (the upcoming flow covers the future).
+            if ($releaseDate === null || $releaseDate < $weekStart || $releaseDate > $today) {
+                continue;
+            }
+
+            $releases[] = [
+                'id' => $detail['id'],
+                'name' => $detail['name'] ?: ($detail['volume']['name'] ?? null),
+                'issueNumber' => $detail['issue_number'] ?? null,
+                'storeDate' => $storeDate,
+                'coverDate' => $coverDate,
+                'releaseDate' => $releaseDate,
+                'image' => $detail['image'] ?? null,
+                'volume' => $detail['volume'] ?? null,
+                'volumeName' => ($detail['volume']['name'] ?? null) ?: $item->name,
+                'trackedItemId' => $item->id,
+            ];
+        }
+
+        return $this->sortNewThisWeek($releases);
+    }
+
+    /**
+     * Every issue released in the last 7 days across all of the user's
+     * tracked volumes, newest date first and ties by id descending.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function newThisWeek(User $user): array
+    {
+        $releases = [];
+
+        foreach ($user->trackedItems as $item) {
+            foreach ($this->newThisWeekFor($item) as $release) {
+                $releases[] = $release;
+            }
+        }
+
+        return $this->sortNewThisWeek($releases);
     }
 
     /**
@@ -188,6 +276,31 @@ class ReleaseCheckerService
         }
 
         return $total;
+    }
+
+    /**
+     * Release date of an issue detail: the store date, or the cover date
+     * when the store date is null/empty, or null when there is neither.
+     */
+    private function pickReleaseDate(?string $storeDate, ?string $coverDate): ?string
+    {
+        return $storeDate ?: $coverDate ?: null;
+    }
+
+    /**
+     * Sort a release list by releaseDate descending, ties by id descending.
+     *
+     * @param  list<array<string, mixed>>  $releases
+     * @return list<array<string, mixed>>
+     */
+    private function sortNewThisWeek(array $releases): array
+    {
+        usort(
+            $releases,
+            fn (array $a, array $b) => [$b['releaseDate'], $b['id']] <=> [$a['releaseDate'], $a['id']],
+        );
+
+        return $releases;
     }
 
     /**
