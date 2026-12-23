@@ -1,17 +1,65 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiGet, apiPost } from "../lib/api";
+import { coverProps } from "../lib/images";
 
 function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
   const [upcoming, setUpcoming] = useState([]);
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(false);
   const [activeTab, setActiveTab] = useState("tracked");
+  const [newWeekReleases, setNewWeekReleases] = useState([]);
+  const [newWeekLoading, setNewWeekLoading] = useState(false);
+  const [newWeekError, setNewWeekError] = useState(false);
+  const newWeekAbortRef = useRef(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
     if (activeTab === "upcoming") {
       fetchUpcoming();
     }
   }, [activeTab]);
+
+  // New this week: fetched on mount (the component only renders when signed
+  // in) and again after Check Now. A late response is ignored via the abort
+  // controller + mounted guard, so unmounting never updates state.
+  const fetchNewWeek = async () => {
+    if (newWeekAbortRef.current) {
+      newWeekAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    newWeekAbortRef.current = controller;
+    setNewWeekLoading(true);
+    setNewWeekError(false);
+    try {
+      const data = await apiGet("/api/releases/new-this-week", {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current || newWeekAbortRef.current !== controller) return;
+      if (data?.error) throw new Error(data.error);
+      setNewWeekReleases(data.releases || []);
+    } catch (err) {
+      // Expected failure (e.g. a 502 from the upstream): show it inline,
+      // never as console noise.
+      if (!mountedRef.current || newWeekAbortRef.current !== controller) return;
+      setNewWeekError(true);
+    } finally {
+      if (mountedRef.current && newWeekAbortRef.current === controller) {
+        setNewWeekLoading(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    fetchNewWeek();
+    return () => {
+      mountedRef.current = false;
+      if (newWeekAbortRef.current) {
+        newWeekAbortRef.current.abort();
+        newWeekAbortRef.current = null;
+      }
+    };
+  }, []);
 
   const fetchUpcoming = async () => {
     setLoading(true);
@@ -31,6 +79,7 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
     try {
       await apiPost("/api/releases/check");
       fetchUpcoming();
+      fetchNewWeek();
       onRefresh();
     } catch (err) {
       console.error("Check failed:", err.message);
@@ -66,6 +115,46 @@ function ReleaseTracker({ trackedItems, onUntrack, onRefresh }) {
 
   return (
     <div className="release-tracker">
+      <section className="new-week-section" aria-label="New this week">
+        <h2 className="new-week-heading">New this week</h2>
+        {newWeekError && (
+          <p className="new-week-error">Couldn&apos;t load new releases</p>
+        )}
+        {!newWeekError && !newWeekLoading && newWeekReleases.length === 0 && (
+          <p className="empty-state">
+            No new releases this week for your tracked items.
+          </p>
+        )}
+        {!newWeekError &&
+          newWeekReleases.map((release) => {
+            const cover = coverProps(release.image, "card");
+            return (
+              <div key={release.id} className="new-week-card">
+                {cover && (
+                  <img
+                    {...cover}
+                    alt={release.name || release.volumeName || ""}
+                    className="new-week-img"
+                    loading="lazy"
+                  />
+                )}
+                <div className="new-week-info">
+                  <h3>
+                    {release.name || release.volumeName}
+                    {release.issueNumber && ` #${release.issueNumber}`}
+                  </h3>
+                  {release.volumeName && (
+                    <p className="new-week-volume">{release.volumeName}</p>
+                  )}
+                </div>
+                <span className="new-week-date">
+                  {formatDate(release.releaseDate)}
+                </span>
+              </div>
+            );
+          })}
+      </section>
+
       <div className="tracker-tabs">
         <button
           className={`tracker-tab ${activeTab === "tracked" ? "active" : ""}`}
