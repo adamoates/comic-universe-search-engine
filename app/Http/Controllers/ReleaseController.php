@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\Cache;
  * Per-user release tracking (T9), ported from api/routes/releases.js:
  * the same endpoints, response shapes and error messages, scoped to the
  * authenticated user. Upstream reads go through ReleaseCheckerService;
- * the merged upcoming list is cached per user for 15 minutes and the
- * manual check clears that cache.
+ * the merged upcoming list and the new-this-week list are cached per
+ * user for 15 minutes, and track, untrack and the manual check clear
+ * both.
  */
 class ReleaseController extends Controller
 {
@@ -58,6 +59,7 @@ class ReleaseController extends Controller
         );
 
         Cache::forget(self::upcomingCacheKey($user));
+        Cache::forget(self::newThisWeekCacheKey($user));
 
         return response()->json($item, 201);
     }
@@ -76,6 +78,7 @@ class ReleaseController extends Controller
 
         $item->delete();
         Cache::forget(self::upcomingCacheKey($request->user()));
+        Cache::forget(self::newThisWeekCacheKey($request->user()));
 
         return response()->json(['success' => true]);
     }
@@ -98,8 +101,26 @@ class ReleaseController extends Controller
     }
 
     /**
+     * GET /api/releases/new-this-week — the issues of the user's tracked
+     * volumes released in the last 7 days (release-alerts spec), newest
+     * date first, cached per user for 15 minutes.
+     */
+    public function newThisWeek(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $releases = Cache::remember(
+            self::newThisWeekCacheKey($user),
+            self::UPCOMING_CACHE_TTL,
+            fn () => $this->checker->newThisWeek($user),
+        );
+
+        return response()->json(['releases' => $releases]);
+    }
+
+    /**
      * POST /api/releases/check — the Express summary shape
-     * {checked, newReleases, releases}, and forgets the upcoming cache.
+     * {checked, newReleases, releases}, and forgets the cached lists.
      */
     public function check(Request $request): JsonResponse
     {
@@ -108,6 +129,7 @@ class ReleaseController extends Controller
         $created = $this->checker->checkForUser($user);
 
         Cache::forget(self::upcomingCacheKey($user));
+        Cache::forget(self::newThisWeekCacheKey($user));
 
         return response()->json([
             'checked' => $user->trackedItems()->count(),
@@ -146,5 +168,10 @@ class ReleaseController extends Controller
     private static function upcomingCacheKey(User $user): string
     {
         return "releases:upcoming:{$user->id}";
+    }
+
+    private static function newThisWeekCacheKey(User $user): string
+    {
+        return "releases:new-this-week:{$user->id}";
     }
 }
