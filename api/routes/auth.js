@@ -6,6 +6,8 @@ const {
   generateToken,
 } = require("../services/auth");
 const { authenticate } = require("../middleware/auth");
+const { isValidEmail } = require("../middleware/validate");
+const { handlePrismaError } = require("../middleware/prismaErrors");
 
 module.exports = () => {
   const router = express.Router();
@@ -19,6 +21,22 @@ module.exports = () => {
         return res
           .status(400)
           .json({ error: "email, password, and displayName are required" });
+      }
+
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ error: "Invalid email format" });
+      }
+
+      if (typeof password !== "string" || password.length < 6) {
+        return res
+          .status(400)
+          .json({ error: "Password must be at least 6 characters" });
+      }
+
+      if (typeof displayName !== "string" || displayName.length > 100) {
+        return res
+          .status(400)
+          .json({ error: "displayName must be 100 characters or fewer" });
       }
 
       const existing = await prisma.user.findUnique({ where: { email } });
@@ -41,6 +59,8 @@ module.exports = () => {
         user: { id: user.id, email: user.email, displayName: user.displayName },
       });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "registration");
+      if (handled) return;
       console.error("Registration error:", err.message);
       res.status(500).json({ error: "Failed to register user" });
     }
@@ -55,6 +75,10 @@ module.exports = () => {
         return res
           .status(400)
           .json({ error: "email and password are required" });
+      }
+
+      if (!isValidEmail(email)) {
+        return res.status(400).json({ error: "Invalid email format" });
       }
 
       const user = await prisma.user.findUnique({ where: { email } });
@@ -74,6 +98,8 @@ module.exports = () => {
         user: { id: user.id, email: user.email, displayName: user.displayName },
       });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "login");
+      if (handled) return;
       console.error("Login error:", err.message);
       res.status(500).json({ error: "Failed to log in" });
     }
@@ -99,6 +125,8 @@ module.exports = () => {
 
       res.json({ user });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "profile");
+      if (handled) return;
       console.error("Profile fetch error:", err.message);
       res.status(500).json({ error: "Failed to fetch profile" });
     }

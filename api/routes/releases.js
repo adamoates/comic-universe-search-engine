@@ -2,6 +2,8 @@ const express = require("express");
 const prisma = require("../services/db");
 const { authenticate } = require("../middleware/auth");
 const { checkForNewReleases, getUpcomingForTracked } = require("../services/releaseChecker");
+const { parsePagination } = require("../middleware/validate");
+const { handlePrismaError } = require("../middleware/prismaErrors");
 
 const ALLOWED_TRACK_TYPES = new Set(["volume", "character", "story_arc"]);
 
@@ -19,6 +21,8 @@ module.exports = () => {
       });
       res.json({ tracked });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "tracked items");
+      if (handled) return;
       console.error("Tracked items fetch error:", err.message);
       res.status(500).json({ error: "Failed to fetch tracked items" });
     }
@@ -65,6 +69,8 @@ module.exports = () => {
 
       res.status(201).json(entry);
     } catch (err) {
+      const handled = handlePrismaError(err, res, "track item");
+      if (handled) return;
       console.error("Track item error:", err.message);
       res.status(500).json({ error: "Failed to track item" });
     }
@@ -83,6 +89,8 @@ module.exports = () => {
 
       res.json({ success: true });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "untrack item");
+      if (handled) return;
       console.error("Untrack item error:", err.message);
       res.status(500).json({ error: "Failed to untrack item" });
     }
@@ -106,7 +114,6 @@ module.exports = () => {
         }
       }
 
-      // Sort by date descending (newest first)
       allUpcoming.sort((a, b) => {
         const dateA = a.storeDate || a.coverDate || "";
         const dateB = b.storeDate || b.coverDate || "";
@@ -115,6 +122,8 @@ module.exports = () => {
 
       res.json({ releases: allUpcoming });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "upcoming releases");
+      if (handled) return;
       console.error("Upcoming releases error:", err.message);
       res.status(500).json({ error: "Failed to fetch upcoming releases" });
     }
@@ -123,7 +132,7 @@ module.exports = () => {
   // Manually trigger release check
   router.post("/api/releases/check", async (req, res) => {
     try {
-      const newReleases = await checkForNewReleases();
+      const newReleases = await checkForNewReleases(req.userId);
       const tracked = await prisma.trackedItem.findMany({
         where: { userId: req.userId },
       });
@@ -133,6 +142,8 @@ module.exports = () => {
         releases: newReleases,
       });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "release check");
+      if (handled) return;
       console.error("Release check error:", err.message);
       res.status(500).json({ error: "Failed to check for new releases" });
     }
@@ -141,14 +152,23 @@ module.exports = () => {
   // Get notifications for the authenticated user
   router.get("/api/releases/notifications", async (req, res) => {
     try {
-      const notifications = await prisma.notification.findMany({
-        where: { userId: req.userId },
-        orderBy: { createdAt: "desc" },
-        take: 100,
-      });
+      const { page, limit, skip } = parsePagination(req.query, 100);
+
+      const [notifications, total] = await Promise.all([
+        prisma.notification.findMany({
+          where: { userId: req.userId },
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.notification.count({ where: { userId: req.userId } }),
+      ]);
+
       const unread = notifications.filter((n) => !n.read).length;
-      res.json({ notifications, unread });
+      res.json({ notifications, unread, total, page, limit });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "notifications");
+      if (handled) return;
       console.error("Notifications fetch error:", err.message);
       res.status(500).json({ error: "Failed to fetch notifications" });
     }
@@ -168,6 +188,8 @@ module.exports = () => {
 
       res.json({ success: true });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "mark notification read");
+      if (handled) return;
       console.error("Mark notification read error:", err.message);
       res.status(500).json({ error: "Failed to mark notification as read" });
     }
@@ -182,6 +204,8 @@ module.exports = () => {
       });
       res.json({ success: true });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "mark all read");
+      if (handled) return;
       console.error("Mark all notifications read error:", err.message);
       res.status(500).json({ error: "Failed to mark notifications as read" });
     }

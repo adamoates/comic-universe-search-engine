@@ -3,25 +3,22 @@ const prisma = require("../services/db");
 const { authenticate, optionalAuth } = require("../middleware/auth");
 const { runWeeklyScan } = require("../services/scanner");
 const { getPriceData } = require("../services/pricing/aggregator");
+const { isValidDate, isPositiveInt, parsePagination } = require("../middleware/validate");
+const { handlePrismaError } = require("../middleware/prismaErrors");
 
 /**
- * Returns the "this week's" Wednesday date. Comic books are traditionally
- * released on Wednesdays. If today is before Wednesday, we look at the
- * previous Wednesday. If today is Wednesday or later, we use this Wednesday.
+ * Returns the "this week's" Wednesday date.
  */
 function getThisWeeksWednesday() {
   const now = new Date();
-  const day = now.getUTCDay(); // 0=Sun, 1=Mon, 2=Tue, 3=Wed, ...
-  const diff = day >= 3 ? day - 3 : day + 4; // days since last Wednesday
+  const day = now.getUTCDay();
+  const diff = day >= 3 ? day - 3 : day + 4;
   const wed = new Date(now);
   wed.setUTCDate(wed.getUTCDate() - diff);
   wed.setUTCHours(0, 0, 0, 0);
   return wed;
 }
 
-/**
- * Build a Prisma where clause for scored issues based on query params.
- */
 function buildIssueFilter(query) {
   const where = {};
 
@@ -54,6 +51,36 @@ function buildIssueFilter(query) {
   return where;
 }
 
+function annotateWatchlist(issues, watchlistNames) {
+  return issues.map((issue) => {
+    const item = { ...issue };
+    if (watchlistNames.length > 0) {
+      item.watchlistMatch = false;
+      if (issue.movieSpecDetails) {
+        const details =
+          typeof issue.movieSpecDetails === "string"
+            ? JSON.parse(issue.movieSpecDetails)
+            : issue.movieSpecDetails;
+        const detailStr = JSON.stringify(details).toLowerCase();
+        item.watchlistMatch = watchlistNames.some((name) =>
+          detailStr.includes(name)
+        );
+      }
+      if (!item.watchlistMatch && issue.characterCredits) {
+        const credits =
+          typeof issue.characterCredits === "string"
+            ? JSON.parse(issue.characterCredits)
+            : issue.characterCredits;
+        const creditsStr = JSON.stringify(credits).toLowerCase();
+        item.watchlistMatch = watchlistNames.some((name) =>
+          creditsStr.includes(name)
+        );
+      }
+    }
+    return item;
+  });
+}
+
 module.exports = () => {
   const router = express.Router();
 
@@ -61,69 +88,51 @@ module.exports = () => {
   router.get("/api/scanner/this-week", optionalAuth, async (req, res) => {
     try {
       const wednesday = getThisWeeksWednesday();
+      const { page, limit, skip } = parsePagination(req.query, 50);
 
       const scan = await prisma.weeklyScan.findUnique({
         where: { storeDate: wednesday },
       });
 
       if (!scan) {
-        return res.json({ storeDate: wednesday.toISOString().slice(0, 10), issues: [], total: 0 });
+        return res.json({ storeDate: wednesday.toISOString().slice(0, 10), issues: [], total: 0, page, limit });
       }
 
       const issueFilter = buildIssueFilter(req.query);
       issueFilter.weeklyScanId = scan.id;
 
-      const issues = await prisma.scoredIssue.findMany({
-        where: issueFilter,
-        orderBy: { totalScore: "desc" },
-      });
+      const [issues, total] = await Promise.all([
+        prisma.scoredIssue.findMany({
+          where: issueFilter,
+          orderBy: { totalScore: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.scoredIssue.count({ where: issueFilter }),
+      ]);
 
       let watchlistNames = [];
       if (req.userId) {
         const entries = await prisma.watchlistEntry.findMany({
           where: { userId: req.userId, active: true },
-          select: { name: true, entityType: true },
+          select: { name: true },
         });
         watchlistNames = entries.map((e) => e.name.toLowerCase());
       }
 
-      const result = issues.map((issue) => {
-        const item = { ...issue };
-        if (req.userId && watchlistNames.length > 0) {
-          item.watchlistMatch = false;
-          // Check movieSpecDetails for watchlist matches
-          if (issue.movieSpecDetails) {
-            const details =
-              typeof issue.movieSpecDetails === "string"
-                ? JSON.parse(issue.movieSpecDetails)
-                : issue.movieSpecDetails;
-            const detailStr = JSON.stringify(details).toLowerCase();
-            item.watchlistMatch = watchlistNames.some((name) =>
-              detailStr.includes(name)
-            );
-          }
-          // Check characterCredits for watchlist matches
-          if (!item.watchlistMatch && issue.characterCredits) {
-            const credits =
-              typeof issue.characterCredits === "string"
-                ? JSON.parse(issue.characterCredits)
-                : issue.characterCredits;
-            const creditsStr = JSON.stringify(credits).toLowerCase();
-            item.watchlistMatch = watchlistNames.some((name) =>
-              creditsStr.includes(name)
-            );
-          }
-        }
-        return item;
-      });
+      const result = annotateWatchlist(issues, watchlistNames);
 
       res.json({
         storeDate: wednesday.toISOString().slice(0, 10),
         scanStatus: scan.status,
         issues: result,
-        total: result.length,
+        total,
+        page,
+        limit,
       });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "scanner this-week");
+      if (handled) return;
       console.error("Scanner this-week error:", err.message);
       res.status(500).json({ error: "Failed to fetch this week's scan" });
     }
@@ -133,72 +142,57 @@ module.exports = () => {
   router.get("/api/scanner/week/:date", optionalAuth, async (req, res) => {
     try {
       const dateStr = req.params.date;
-      const date = new Date(dateStr + "T00:00:00.000Z");
 
-      if (isNaN(date.getTime())) {
+      if (!isValidDate(dateStr)) {
         return res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD" });
       }
+
+      const date = new Date(dateStr + "T00:00:00.000Z");
+      const { page, limit, skip } = parsePagination(req.query, 50);
 
       const scan = await prisma.weeklyScan.findUnique({
         where: { storeDate: date },
       });
 
       if (!scan) {
-        return res.json({ storeDate: dateStr, issues: [], total: 0 });
+        return res.json({ storeDate: dateStr, issues: [], total: 0, page, limit });
       }
 
       const issueFilter = buildIssueFilter(req.query);
       issueFilter.weeklyScanId = scan.id;
 
-      const issues = await prisma.scoredIssue.findMany({
-        where: issueFilter,
-        orderBy: { totalScore: "desc" },
-      });
+      const [issues, total] = await Promise.all([
+        prisma.scoredIssue.findMany({
+          where: issueFilter,
+          orderBy: { totalScore: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.scoredIssue.count({ where: issueFilter }),
+      ]);
 
       let watchlistNames = [];
       if (req.userId) {
         const entries = await prisma.watchlistEntry.findMany({
           where: { userId: req.userId, active: true },
-          select: { name: true, entityType: true },
+          select: { name: true },
         });
         watchlistNames = entries.map((e) => e.name.toLowerCase());
       }
 
-      const result = issues.map((issue) => {
-        const item = { ...issue };
-        if (req.userId && watchlistNames.length > 0) {
-          item.watchlistMatch = false;
-          if (issue.movieSpecDetails) {
-            const details =
-              typeof issue.movieSpecDetails === "string"
-                ? JSON.parse(issue.movieSpecDetails)
-                : issue.movieSpecDetails;
-            const detailStr = JSON.stringify(details).toLowerCase();
-            item.watchlistMatch = watchlistNames.some((name) =>
-              detailStr.includes(name)
-            );
-          }
-          if (!item.watchlistMatch && issue.characterCredits) {
-            const credits =
-              typeof issue.characterCredits === "string"
-                ? JSON.parse(issue.characterCredits)
-                : issue.characterCredits;
-            const creditsStr = JSON.stringify(credits).toLowerCase();
-            item.watchlistMatch = watchlistNames.some((name) =>
-              creditsStr.includes(name)
-            );
-          }
-        }
-        return item;
-      });
+      const result = annotateWatchlist(issues, watchlistNames);
 
       res.json({
         storeDate: dateStr,
         scanStatus: scan.status,
         issues: result,
-        total: result.length,
+        total,
+        page,
+        limit,
       });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "scanner week");
+      if (handled) return;
       console.error("Scanner week error:", err.message);
       res.status(500).json({ error: "Failed to fetch scan for the given week" });
     }
@@ -210,6 +204,8 @@ module.exports = () => {
       const results = await runWeeklyScan();
       res.json(results);
     } catch (err) {
+      const handled = handlePrismaError(err, res, "scanner run");
+      if (handled) return;
       console.error("Scanner run error:", err.message);
       res.status(500).json({ error: "Failed to run weekly scan" });
     }
@@ -219,8 +215,8 @@ module.exports = () => {
   router.get("/api/scanner/issue/:comicVineId", optionalAuth, async (req, res) => {
     try {
       const comicVineId = parseInt(req.params.comicVineId, 10);
-      if (isNaN(comicVineId)) {
-        return res.status(400).json({ error: "comicVineId must be a number" });
+      if (!isPositiveInt(req.params.comicVineId)) {
+        return res.status(400).json({ error: "comicVineId must be a positive integer" });
       }
 
       const issue = await prisma.scoredIssue.findUnique({
@@ -251,6 +247,8 @@ module.exports = () => {
 
       res.json({ issue, watchlistMatch });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "scanner issue detail");
+      if (handled) return;
       console.error("Scanner issue detail error:", err.message);
       res.status(500).json({ error: "Failed to fetch issue detail" });
     }

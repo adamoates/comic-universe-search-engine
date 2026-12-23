@@ -1,8 +1,9 @@
 const express = require("express");
 const prisma = require("../services/db");
 const { getPriceData } = require("../services/pricing/aggregator");
+const { isPositiveInt } = require("../middleware/validate");
+const { handlePrismaError } = require("../middleware/prismaErrors");
 
-/** How long (in hours) before price data is considered stale. */
 const STALE_HOURS = 24;
 
 function isPriceDataStale(fetchedAt) {
@@ -15,7 +16,6 @@ function formatPriceResponse(priceRecords) {
     return null;
   }
 
-  // Use the most recent price record
   const latest = priceRecords[0];
 
   return {
@@ -36,10 +36,10 @@ module.exports = () => {
   // Get price data for a scored issue
   router.get("/api/prices/:comicVineId", async (req, res) => {
     try {
-      const comicVineId = parseInt(req.params.comicVineId, 10);
-      if (isNaN(comicVineId)) {
-        return res.status(400).json({ error: "comicVineId must be a number" });
+      if (!isPositiveInt(req.params.comicVineId)) {
+        return res.status(400).json({ error: "comicVineId must be a positive integer" });
       }
+      const comicVineId = parseInt(req.params.comicVineId, 10);
 
       const issue = await prisma.scoredIssue.findUnique({
         where: { comicVineId },
@@ -50,7 +50,6 @@ module.exports = () => {
         return res.status(404).json({ error: "Scored issue not found" });
       }
 
-      // If price data is missing or stale, fetch fresh data
       const latestPrice = issue.priceData[0];
       if (!latestPrice || isPriceDataStale(latestPrice.fetchedAt)) {
         try {
@@ -58,7 +57,6 @@ module.exports = () => {
           return res.json({ prices: freshData });
         } catch (priceErr) {
           console.error("Price fetch error:", priceErr.message);
-          // Fall through to return stale data if available
           if (latestPrice) {
             return res.json({
               prices: formatPriceResponse(issue.priceData),
@@ -71,6 +69,8 @@ module.exports = () => {
 
       res.json({ prices: formatPriceResponse(issue.priceData) });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "price lookup");
+      if (handled) return;
       console.error("Price lookup error:", err.message);
       res.status(500).json({ error: "Failed to fetch price data" });
     }
@@ -79,10 +79,10 @@ module.exports = () => {
   // Force refresh price data for a scored issue
   router.post("/api/prices/:comicVineId/refresh", async (req, res) => {
     try {
-      const comicVineId = parseInt(req.params.comicVineId, 10);
-      if (isNaN(comicVineId)) {
-        return res.status(400).json({ error: "comicVineId must be a number" });
+      if (!isPositiveInt(req.params.comicVineId)) {
+        return res.status(400).json({ error: "comicVineId must be a positive integer" });
       }
+      const comicVineId = parseInt(req.params.comicVineId, 10);
 
       const issue = await prisma.scoredIssue.findUnique({
         where: { comicVineId },
@@ -95,6 +95,8 @@ module.exports = () => {
       const freshData = await getPriceData(issue);
       res.json({ prices: freshData });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "price refresh");
+      if (handled) return;
       console.error("Price refresh error:", err.message);
       res.status(500).json({ error: "Failed to refresh price data" });
     }

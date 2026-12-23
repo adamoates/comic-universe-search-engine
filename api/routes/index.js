@@ -1,5 +1,6 @@
 const express = require("express");
 const axios = require("axios");
+const prisma = require("../services/db");
 
 const router = express.Router();
 const COMIC_VINE_BASE = "https://comicvine.gamespot.com/api";
@@ -25,6 +26,17 @@ function isPositiveInt(value) {
 module.exports = () => {
   router.get("/", (_req, res) => {
     res.json({ status: "ok" });
+  });
+
+  // Health check with database connectivity
+  router.get("/api/health", async (_req, res) => {
+    try {
+      await prisma.$queryRawUnsafe("SELECT 1");
+      res.json({ status: "ok", db: "connected" });
+    } catch (err) {
+      console.error("Health check DB error:", err.message);
+      res.status(503).json({ status: "degraded", db: "disconnected" });
+    }
   });
 
   // Search characters or issues

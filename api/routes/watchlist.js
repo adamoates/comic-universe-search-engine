@@ -1,8 +1,11 @@
 const express = require("express");
 const prisma = require("../services/db");
 const { authenticate } = require("../middleware/auth");
+const { parsePagination } = require("../middleware/validate");
+const { handlePrismaError } = require("../middleware/prismaErrors");
 
 const ALLOWED_ENTITY_TYPES = new Set(["character", "team", "property"]);
+const ALLOWED_CONFIDENCE = new Set(["confirmed", "rumored", "speculation"]);
 
 module.exports = () => {
   const router = express.Router();
@@ -13,20 +16,27 @@ module.exports = () => {
   // List watchlist entries
   router.get("/api/watchlist", async (req, res) => {
     try {
+      const { page, limit, skip } = parsePagination(req.query, 50);
       const where = { userId: req.userId };
 
-      // By default only show active entries; ?all=true shows everything
       if (req.query.all !== "true") {
         where.active = true;
       }
 
-      const entries = await prisma.watchlistEntry.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-      });
+      const [entries, total] = await Promise.all([
+        prisma.watchlistEntry.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take: limit,
+        }),
+        prisma.watchlistEntry.count({ where }),
+      ]);
 
-      res.json({ entries });
+      res.json({ entries, total, page, limit });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "watchlist list");
+      if (handled) return;
       console.error("Watchlist list error:", err.message);
       res.status(500).json({ error: "Failed to fetch watchlist" });
     }
@@ -58,6 +68,18 @@ module.exports = () => {
         });
       }
 
+      if (typeof name !== "string" || name.length > 200) {
+        return res
+          .status(400)
+          .json({ error: "name must be 200 characters or fewer" });
+      }
+
+      if (confidence && !ALLOWED_CONFIDENCE.has(confidence)) {
+        return res.status(400).json({
+          error: `Invalid confidence. Allowed: ${[...ALLOWED_CONFIDENCE].join(", ")}`,
+        });
+      }
+
       const entry = await prisma.watchlistEntry.create({
         data: {
           userId: req.userId,
@@ -74,12 +96,8 @@ module.exports = () => {
 
       res.status(201).json({ entry });
     } catch (err) {
-      // Handle unique constraint violation
-      if (err.code === "P2002") {
-        return res.status(409).json({
-          error: "A watchlist entry with this comicVineId and entityType already exists",
-        });
-      }
+      const handled = handlePrismaError(err, res, "watchlist add");
+      if (handled) return;
       console.error("Watchlist add error:", err.message);
       res.status(500).json({ error: "Failed to add watchlist entry" });
     }
@@ -90,7 +108,6 @@ module.exports = () => {
     try {
       const { id } = req.params;
 
-      // Verify the entry belongs to this user
       const existing = await prisma.watchlistEntry.findFirst({
         where: { id, userId: req.userId },
       });
@@ -118,10 +135,21 @@ module.exports = () => {
         }
       }
 
-      // Validate entityType if being updated
       if (data.entityType && !ALLOWED_ENTITY_TYPES.has(data.entityType)) {
         return res.status(400).json({
           error: `Invalid entityType. Allowed: ${[...ALLOWED_ENTITY_TYPES].join(", ")}`,
+        });
+      }
+
+      if (data.name !== undefined && (typeof data.name !== "string" || data.name.length > 200)) {
+        return res
+          .status(400)
+          .json({ error: "name must be 200 characters or fewer" });
+      }
+
+      if (data.confidence && !ALLOWED_CONFIDENCE.has(data.confidence)) {
+        return res.status(400).json({
+          error: `Invalid confidence. Allowed: ${[...ALLOWED_CONFIDENCE].join(", ")}`,
         });
       }
 
@@ -132,6 +160,8 @@ module.exports = () => {
 
       res.json({ entry: updated });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "watchlist update");
+      if (handled) return;
       console.error("Watchlist update error:", err.message);
       res.status(500).json({ error: "Failed to update watchlist entry" });
     }
@@ -142,7 +172,6 @@ module.exports = () => {
     try {
       const { id } = req.params;
 
-      // Verify the entry belongs to this user before deleting
       const deleted = await prisma.watchlistEntry.deleteMany({
         where: { id, userId: req.userId },
       });
@@ -153,6 +182,8 @@ module.exports = () => {
 
       res.json({ success: true });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "watchlist delete");
+      if (handled) return;
       console.error("Watchlist delete error:", err.message);
       res.status(500).json({ error: "Failed to delete watchlist entry" });
     }
@@ -161,16 +192,17 @@ module.exports = () => {
   // Find recent scored issues that match the user's watchlist
   router.get("/api/watchlist/hits", async (req, res) => {
     try {
+      const { page, limit, skip } = parsePagination(req.query, 20);
+
       const entries = await prisma.watchlistEntry.findMany({
         where: { userId: req.userId, active: true },
         select: { id: true, name: true, entityType: true },
       });
 
       if (entries.length === 0) {
-        return res.json({ hits: [], total: 0 });
+        return res.json({ hits: [], total: 0, page, limit });
       }
 
-      // Find recent scored issues with movie/media speculation
       const recentIssues = await prisma.scoredIssue.findMany({
         where: { hasMovieSpec: true },
         orderBy: { createdAt: "desc" },
@@ -183,7 +215,7 @@ module.exports = () => {
         entityType: e.entityType,
       }));
 
-      const hits = [];
+      const allHits = [];
       for (const issue of recentIssues) {
         if (!issue.movieSpecDetails) continue;
 
@@ -198,7 +230,7 @@ module.exports = () => {
         );
 
         if (matchedEntries.length > 0) {
-          hits.push({
+          allHits.push({
             issue,
             matchedWatchlistEntries: matchedEntries.map((m) => ({
               id: m.id,
@@ -209,8 +241,12 @@ module.exports = () => {
         }
       }
 
-      res.json({ hits, total: hits.length });
+      const paginatedHits = allHits.slice(skip, skip + limit);
+
+      res.json({ hits: paginatedHits, total: allHits.length, page, limit });
     } catch (err) {
+      const handled = handlePrismaError(err, res, "watchlist hits");
+      if (handled) return;
       console.error("Watchlist hits error:", err.message);
       res.status(500).json({ error: "Failed to find watchlist hits" });
     }
