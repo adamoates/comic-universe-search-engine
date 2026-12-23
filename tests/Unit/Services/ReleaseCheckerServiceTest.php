@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\ReleaseCheckerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
@@ -198,7 +199,7 @@ it('creates released_today and upcoming notifications and updates the tracked it
     fakeComicVine(
         ['issues' => [['id' => 11], ['id' => 12], ['id' => 13]]],
         [
-            11 => issueDetailFixture(11, ['store_date' => '2026-12-20', 'cover_date' => '2026-10-20']),
+            11 => issueDetailFixture(11, ['store_date' => '2026-12-10', 'cover_date' => '2026-10-20']),
             12 => issueDetailFixture(12, ['store_date' => '2026-12-22']),
             13 => issueDetailFixture(13),
         ],
@@ -235,7 +236,7 @@ it('creates nothing on a second run when there is no new issue', function () {
     fakeComicVine(
         ['issues' => [['id' => 11], ['id' => 13]]],
         [
-            11 => issueDetailFixture(11, ['store_date' => '2026-12-20', 'cover_date' => '2026-10-20']),
+            11 => issueDetailFixture(11, ['store_date' => '2026-12-10', 'cover_date' => '2026-10-20']),
             13 => issueDetailFixture(13),
         ],
         $requested,
@@ -529,4 +530,135 @@ it('merges the user volumes newest first, ties by id descending', function () {
     // 22nd: ids 3 then 2 (id desc tie-break); then 20th; then 18th.
     expect(array_column($releases, 'id'))->toBe([3, 2, 1, 4]);
     expect(array_column($releases, 'releaseDate'))->toBe(['2026-12-22', '2026-12-22', '2026-12-20', '2026-12-18']);
+});
+
+it('creates one new_this_week notification per issue', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    $user = User::factory()->create();
+    trackedItem('volume', '100', 'Batman', $user->id);
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1], ['id' => 2], ['id' => 3]]],
+        [
+            1 => issueDetailFixture(1, ['store_date' => '2026-12-20', 'issue_number' => '1']),
+            2 => issueDetailFixture(2, ['store_date' => null, 'cover_date' => '2026-12-22', 'issue_number' => null, 'name' => 'Second']),
+            3 => issueDetailFixture(3, ['store_date' => '2026-12-01', 'cover_date' => '2026-12-01']),
+        ],
+        $requested,
+    );
+
+    $created = app(ReleaseCheckerService::class)->checkForUser($user);
+
+    expect($created)->toHaveCount(2)
+        ->and($created->pluck('type')->unique()->all())->toBe(['new_this_week']);
+
+    $first = $created->firstWhere('comic_vine_id', '1');
+    expect($first->title)->toBe('Batman #1')
+        ->and($first->message)->toBe('New this week from "Batman"')
+        ->and($first->user_id)->toBe($user->id)
+        ->and($first->resource_type)->toBe('issue')
+        ->and($first->release_date->toDateString())->toBe('2026-12-20')
+        ->and($first->image)->toBe(['medium_url' => 'https://comicvine.gamespot.com/13/medium.1.jpg'])
+        ->and($first->read)->toBeFalse();
+
+    $second = $created->firstWhere('comic_vine_id', '2');
+    expect($second->title)->toBe('Second #?')
+        ->and($second->release_date->toDateString())->toBe('2026-12-22');
+});
+
+it('creates no new_this_week notification on a second run', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    $user = User::factory()->create();
+    trackedItem('volume', '100', 'Batman', $user->id);
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1], ['id' => 2]]],
+        [
+            1 => issueDetailFixture(1, ['store_date' => '2026-12-20']),
+            2 => issueDetailFixture(2, ['store_date' => '2026-12-21']),
+        ],
+        $requested,
+    );
+    $service = app(ReleaseCheckerService::class);
+
+    expect($service->checkForUser($user))->toHaveCount(2);
+    expect(ComicNotification::count())->toBe(2);
+
+    expect($service->checkForUser($user))->toHaveCount(0);
+    expect(ComicNotification::count())->toBe(2);
+});
+
+it('skips an issue the user already has an upcoming or released_today notification for', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    $user = User::factory()->create();
+    trackedItem('volume', '100', 'Batman', $user->id);
+    ComicNotification::factory()->create([
+        'user_id' => $user->id, 'type' => 'upcoming', 'resource_type' => 'issue', 'comic_vine_id' => '1',
+    ]);
+    ComicNotification::factory()->create([
+        'user_id' => $user->id, 'type' => 'released_today', 'resource_type' => 'issue', 'comic_vine_id' => '2',
+    ]);
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1], ['id' => 2], ['id' => 3]]],
+        [
+            1 => issueDetailFixture(1, ['store_date' => '2026-12-20']),
+            2 => issueDetailFixture(2, ['store_date' => '2026-12-21']),
+            3 => issueDetailFixture(3, ['store_date' => '2026-12-22']),
+        ],
+        $requested,
+    );
+
+    $created = app(ReleaseCheckerService::class)->checkForUser($user);
+
+    expect($created->pluck('comic_vine_id')->all())->toBe(['3'])
+        ->and(ComicNotification::where('type', 'new_this_week')->count())->toBe(1);
+});
+
+it('does not notify user B about user A\'s tracked volume', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    $a = User::factory()->create();
+    $b = User::factory()->create();
+    trackedItem('volume', '100', 'Batman', $a->id);
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1]]],
+        [1 => issueDetailFixture(1, ['store_date' => '2026-12-21'])],
+        $requested,
+    );
+
+    expect(app(ReleaseCheckerService::class)->checkForUser($b))->toHaveCount(0);
+    expect(ComicNotification::where('user_id', $b->id)->count())->toBe(0);
+
+    expect(app(ReleaseCheckerService::class)->checkForUser($a))->toHaveCount(1);
+    expect(ComicNotification::where('user_id', $a->id)->count())->toBe(1);
+});
+
+it('treats a unique index violation as already notified', function () {
+    $this->travelTo('2026-12-23 12:00:00');
+    $user = User::factory()->create();
+    trackedItem('volume', '100', 'Batman', $user->id);
+    $requested = [];
+    fakeComicVine(
+        ['issues' => [['id' => 1]]],
+        [1 => issueDetailFixture(1, ['store_date' => '2026-12-21'])],
+        $requested,
+    );
+
+    // A concurrent run inserts the row between our existence check and
+    // our insert.
+    $raced = false;
+    ComicNotification::creating(function (ComicNotification $n) use (&$raced) {
+        if (! $raced) {
+            $raced = true;
+            DB::table('comic_notifications')->insert([
+                'user_id' => $n->user_id, 'type' => $n->type, 'title' => 'raced', 'message' => 'raced',
+                'resource_type' => 'issue', 'comic_vine_id' => $n->comic_vine_id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    });
+
+    expect(app(ReleaseCheckerService::class)->checkForUser($user))->toHaveCount(0);
+    expect(ComicNotification::count())->toBe(1);
 });
