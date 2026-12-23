@@ -1,9 +1,12 @@
 import { useState, useEffect } from "react";
 import { apiGet, apiPost } from "../services/api";
+import { useToast } from "../context/ToastContext";
 import SignalBadge from "./SignalBadge";
 import ScoreGauge from "./ScoreGauge";
+import SkeletonCard from "./SkeletonCard";
 
 function IssueDetail({ comicVineId, onBack }) {
+  const toast = useToast();
   const [issue, setIssue] = useState(null);
   const [prices, setPrices] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -22,6 +25,7 @@ function IssueDetail({ comicVineId, onBack }) {
         setPrices(data.issue.priceData[0]);
       }
     } catch (err) {
+      toast.error("Failed to load issue details");
       console.error("Failed to fetch issue:", err.message);
     } finally {
       setLoading(false);
@@ -34,6 +38,7 @@ function IssueDetail({ comicVineId, onBack }) {
       const data = await apiGet(`/prices/${comicVineId}`);
       setPrices(data.prices || null);
     } catch (err) {
+      toast.error("Failed to fetch prices");
       console.error("Failed to fetch prices:", err.message);
     } finally {
       setLoadingPrices(false);
@@ -45,7 +50,9 @@ function IssueDetail({ comicVineId, onBack }) {
     try {
       const data = await apiPost(`/prices/${comicVineId}/refresh`, {});
       setPrices(data.prices || null);
+      toast.success("Prices refreshed");
     } catch (err) {
+      toast.error("Failed to refresh prices");
       console.error("Failed to refresh prices:", err.message);
     } finally {
       setLoadingPrices(false);
@@ -67,7 +74,16 @@ function IssueDetail({ comicVineId, onBack }) {
     return `$${price.toFixed(2)}`;
   };
 
-  if (loading) return <p className="loading-text">Loading issue details...</p>;
+  if (loading) {
+    return (
+      <>
+        <button className="back-btn" onClick={onBack}>
+          Back to results
+        </button>
+        <SkeletonCard variant="detail" />
+      </>
+    );
+  }
   if (!issue) return <p className="error">Issue not found</p>;
 
   const breakdown = issue.scoreBreakdown || {};

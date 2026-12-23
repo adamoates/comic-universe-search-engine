@@ -1,13 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { apiGet, apiPost } from "../services/api";
+import { useToast } from "../context/ToastContext";
 import SignalBadge from "./SignalBadge";
 import ScoreGauge from "./ScoreGauge";
+import SkeletonCard from "./SkeletonCard";
 
 function InvestmentDashboard({ onViewIssue }) {
+  const toast = useToast();
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [scanDate, setScanDate] = useState("");
+  const [focusIndex, setFocusIndex] = useState(-1);
+  const listRef = useRef(null);
   const [filters, setFilters] = useState({
     minScore: 0,
     signal: "",
@@ -38,6 +43,7 @@ function InvestmentDashboard({ onViewIssue }) {
       setScanDate(data.scanDate || "");
       computeStats(data.issues || []);
     } catch (err) {
+      toast.error("Failed to load scan results");
       console.error("Failed to fetch weekly scan:", err.message);
     } finally {
       setLoading(false);
@@ -55,10 +61,13 @@ function InvestmentDashboard({ onViewIssue }) {
 
   const runScan = async () => {
     setScanning(true);
+    toast("Weekly scan started...");
     try {
       await apiPost("/scanner/run", {});
       await fetchThisWeek();
+      toast.success("Scan complete");
     } catch (err) {
+      toast.error("Scan failed: " + err.message);
       console.error("Scan failed:", err.message);
     } finally {
       setScanning(false);
@@ -93,6 +102,32 @@ function InvestmentDashboard({ onViewIssue }) {
     if (issue.hasStoryArcSignificance) badges.push("storyArc");
     return badges;
   };
+
+  const handleKeyDown = useCallback(
+    (e) => {
+      if (!issues.length) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setFocusIndex((prev) => Math.min(prev + 1, issues.length - 1));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setFocusIndex((prev) => Math.max(prev - 1, 0));
+      } else if (e.key === "Enter" && focusIndex >= 0 && focusIndex < issues.length) {
+        e.preventDefault();
+        onViewIssue && onViewIssue(issues[focusIndex].comicVineId);
+      }
+    },
+    [issues, focusIndex, onViewIssue]
+  );
+
+  useEffect(() => {
+    if (focusIndex >= 0 && listRef.current) {
+      const cards = listRef.current.querySelectorAll(".scored-issue-card");
+      if (cards[focusIndex]) {
+        cards[focusIndex].scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [focusIndex]);
 
   return (
     <div className="investment-dashboard">
@@ -169,7 +204,13 @@ function InvestmentDashboard({ onViewIssue }) {
         </select>
       </div>
 
-      {loading && <p className="loading-text">Loading scan results...</p>}
+      {loading && (
+        <div className="scored-issues-list">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonCard key={i} variant="issue" />
+          ))}
+        </div>
+      )}
 
       {!loading && issues.length === 0 && (
         <div className="empty-state">
@@ -179,12 +220,20 @@ function InvestmentDashboard({ onViewIssue }) {
       )}
 
       {!loading && issues.length > 0 && (
-        <div className="scored-issues-list">
-          {issues.map((issue) => (
+        <div
+          className="scored-issues-list"
+          ref={listRef}
+          tabIndex={0}
+          onKeyDown={handleKeyDown}
+          role="list"
+          aria-label="Scored issues"
+        >
+          {issues.map((issue, idx) => (
             <div
               key={issue.id}
-              className="scored-issue-card"
+              className={`scored-issue-card${idx === focusIndex ? " focused" : ""}`}
               onClick={() => onViewIssue && onViewIssue(issue.comicVineId)}
+              role="listitem"
             >
               <div className="scored-issue-left">
                 {issue.thumbnailUrl || issue.imageUrl ? (

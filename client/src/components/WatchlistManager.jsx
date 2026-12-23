@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
 import { apiGet, apiPost, apiPut, apiDelete } from "../services/api";
+import { useToast } from "../context/ToastContext";
+import SkeletonCard from "./SkeletonCard";
 
 function WatchlistManager() {
+  const toast = useToast();
   const [entries, setEntries] = useState([]);
   const [hits, setHits] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +35,7 @@ function WatchlistManager() {
       const data = await apiGet("/watchlist");
       setEntries(data.entries || []);
     } catch (err) {
+      toast.error("Failed to load watchlist");
       console.error("Failed to fetch watchlist:", err.message);
     } finally {
       setLoading(false);
@@ -61,6 +65,7 @@ function WatchlistManager() {
       };
       const data = await apiPost("/watchlist", body);
       if (data.error) throw new Error(data.error);
+      toast.success(`Added ${form.name} to watchlist`);
       setShowForm(false);
       setForm({
         entityType: "character",
@@ -73,6 +78,7 @@ function WatchlistManager() {
       });
       fetchWatchlist();
     } catch (err) {
+      toast.error(err.message);
       setError(err.message);
     }
   };
@@ -82,15 +88,18 @@ function WatchlistManager() {
       await apiPut(`/watchlist/${id}`, { confidence });
       fetchWatchlist();
     } catch (err) {
+      toast.error("Failed to update: " + err.message);
       console.error("Failed to update:", err.message);
     }
   };
 
-  const deleteEntry = async (id) => {
+  const deleteEntry = async (entry) => {
     try {
-      await apiDelete(`/watchlist/${id}`);
+      await apiDelete(`/watchlist/${entry.id}`);
+      toast.success(`Removed ${entry.name} from watchlist`);
       fetchWatchlist();
     } catch (err) {
+      toast.error("Failed to remove: " + err.message);
       console.error("Failed to delete:", err.message);
     }
   };
@@ -199,7 +208,13 @@ function WatchlistManager() {
 
       {activeTab === "watchlist" && (
         <div className="watchlist-list">
-          {loading && <p className="loading-text">Loading watchlist...</p>}
+          {loading && (
+            <>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <SkeletonCard key={i} variant="watchlist" />
+              ))}
+            </>
+          )}
           {!loading && entries.length === 0 && (
             <div className="empty-state">
               <p>No watchlist entries yet.</p>
@@ -209,7 +224,7 @@ function WatchlistManager() {
               </p>
             </div>
           )}
-          {entries.map((entry) => (
+          {!loading && entries.map((entry) => (
             <div key={entry.id} className="watchlist-card">
               <div className="watchlist-card-info">
                 <h3>{entry.name}</h3>
@@ -241,7 +256,7 @@ function WatchlistManager() {
                 </select>
                 <button
                   className="untrack-btn"
-                  onClick={() => deleteEntry(entry.id)}
+                  onClick={() => deleteEntry(entry)}
                 >
                   Remove
                 </button>
