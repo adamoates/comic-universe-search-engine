@@ -1,0 +1,17 @@
+{
+  "slug": "release-alerts",
+  "title": "New-this-week release alerts",
+  "spec": "docs/features/release-alerts/spec.md",
+  "plan": "docs/features/release-alerts/tickets.md",
+  "tickets": {
+    "F1": {"title": "Notification type string and dedupe index", "kind": "data", "size": "s", "deps": []},
+    "F2": {"title": "New-this-week query in ReleaseCheckerService", "kind": "backend", "size": "m", "deps": []},
+    "F3": {"title": "Create new_this_week notifications in the check", "kind": "backend", "size": "m", "deps": ["F1", "F2"]},
+    "F4": {"title": "GET /api/releases/new-this-week", "kind": "backend", "size": "s", "deps": ["F2"]},
+    "F5": {"title": "New this week section in the releases page", "kind": "frontend", "size": "s", "deps": ["F4"], "frontend": true}
+  },
+  "smoke": [
+    {"name": "new this week needs auth", "method": "GET", "path": "/api/releases/new-this-week", "status": 401, "json": {"error": "Unauthenticated"}},
+    {"name": "new this week empty for new user", "method": "GET", "path": "/api/releases/new-this-week", "status": 200, "auth": true, "json_keys": ["releases"]}
+  ]
+}
