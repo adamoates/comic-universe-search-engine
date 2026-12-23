@@ -105,14 +105,16 @@ is `infra` or `fullstack`.
     "F2": {"title": "Show new releases in the tracker", "kind": "frontend", "size": "s", "deps": ["F1"], "frontend": true}
   },
   "smoke": [
-    {"name": "tracked list needs auth", "method": "GET", "path": "/api/releases/tracked", "status": 401},
-    {"name": "new releases list", "method": "GET", "path": "/api/releases/new", "status": 200, "auth": true, "json_keys": ["releases"]}
+    {"name": "tracked list needs auth", "method": "GET", "path": "/api/releases/tracked", "status": 401, "ticket": "F1"},
+    {"name": "new releases list", "method": "GET", "path": "/api/releases/new", "status": 200, "auth": true, "json_keys": ["releases"], "ticket": "F1"}
   ]
 }
 ```
 
 Smoke check fields: `name`, `method` (default GET), `path`, `status` (a code or
-a list), and optionally `auth` (run signed in as a fresh user), `body` (JSON
+a list), `ticket` (the ticket that makes the check pass: a ticket's gate runs
+only the checks of tickets already merged plus its own; the final check runs
+them all), and optionally `auth` (run signed in as a fresh user), `body` (JSON
 for POST/PUT), `contains` (text in the response), `json` (exact top-level
 values), `json_keys` (keys that must exist), `external` (calls a third-party
 API; skipped unless `SMOKE_EXTERNAL=1`).
