@@ -171,3 +171,5 @@ _ide_helper.php
 
 # Hermes kanban worktrees (created inside the clone)
 /.worktrees/
+
+__pycache__/
