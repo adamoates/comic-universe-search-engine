@@ -130,6 +130,8 @@ def validate(manifest, repo_root=None, path=None):
         status = c.get("status")
         if not (isinstance(status, int) or (isinstance(status, list) and status and all(isinstance(s, int) for s in status))):
             problems.append(f"{where}.status: an HTTP status code or a list of them")
+        if c.get("ticket") not in tickets:
+            problems.append(f"{where}.ticket: required, the id of the ticket that makes this check pass")
 
     return problems
 
