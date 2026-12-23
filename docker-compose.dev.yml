@@ -1,0 +1,48 @@
+version: "3.8"
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: comic_user
+      POSTGRES_PASSWORD: comic_pass
+      POSTGRES_DB: comic_scanner
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U comic_user -d comic_scanner"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: ./api
+    volumes:
+      - ./api:/api
+      - /api/node_modules
+    ports:
+      - "4000:4000"
+    env_file: ./.env
+    command: npx nodemon app.js
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      target: build
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    command: npx vite --host 0.0.0.0
+    depends_on:
+      - app
+
+volumes:
+  pgdata:

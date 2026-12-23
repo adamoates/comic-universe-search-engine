@@ -1,5 +1,10 @@
-.git
-*Dockerfile*
-*docker-compose*
 node_modules
+.git
+.env
+__tests__
+*.test.*
+.eslintrc*
+eslint.config.*
+README.md
+docker-compose*
 npm-debug.log

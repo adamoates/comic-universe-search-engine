@@ -7,6 +7,7 @@
     "start": "nodemon app.js",
     "dev": "nodemon --ignore app.js",
     "test": "echo \"Error: no test specified\" && exit 1",
+    "lint": "eslint .",
     "watch": "nodemon app.js"
   },
   "author": "adamcodertrader",
@@ -25,6 +26,8 @@
     "node-cron": "^4.6.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
     "nodemon": "^3.1.0",
     "prisma": "^7.9.0"
   }
