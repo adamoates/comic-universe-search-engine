@@ -1,0 +1,97 @@
+{
+  "_comment": "Core checks run against a live Docker stack at every gate (pm.py gate). Each feature adds its own in docs/features/<slug>/manifest.json under \"smoke\". Checks with \"external\": true call third-party APIs and run only when SMOKE_EXTERNAL=1.",
+  "checks": [
+    {
+      "name": "health",
+      "method": "GET",
+      "path": "/up",
+      "status": 200
+    },
+    {
+      "name": "spa root",
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "contains": "<div id=\"root\">"
+    },
+    {
+      "name": "spa owns reset page",
+      "method": "GET",
+      "path": "/reset-password/abc123",
+      "status": 200,
+      "contains": "<div id=\"root\">"
+    },
+    {
+      "name": "guest session check",
+      "method": "GET",
+      "path": "/api/session",
+      "status": 200,
+      "json": {
+        "user": null
+      }
+    },
+    {
+      "name": "guest 401 with json accept",
+      "method": "GET",
+      "path": "/api/user",
+      "status": 401,
+      "json": {
+        "error": "Unauthenticated"
+      }
+    },
+    {
+      "name": "guest 401 without accept",
+      "method": "GET",
+      "path": "/api/releases/tracked",
+      "status": 401,
+      "accept": "*/*",
+      "json": {
+        "error": "Unauthenticated"
+      }
+    },
+    {
+      "name": "search validation",
+      "method": "GET",
+      "path": "/api/search?query=",
+      "status": 422,
+      "json_keys": [
+        "error",
+        "errors"
+      ]
+    },
+    {
+      "name": "marvel search answers",
+      "method": "GET",
+      "path": "/api/marvel/search?query=thor",
+      "status": [
+        200,
+        503
+      ]
+    },
+    {
+      "name": "unknown api route",
+      "method": "GET",
+      "path": "/api/does-not-exist",
+      "status": 404,
+      "json_keys": [
+        "error"
+      ]
+    },
+    {
+      "name": "comic vine search",
+      "method": "GET",
+      "path": "/api/search?query=batman&type=character&page=1",
+      "status": 200,
+      "json_keys": [
+        "results",
+        "total",
+        "page",
+        "limit"
+      ],
+      "external": true
+    }
+  ],
+  "flows": [
+    "two_user_isolation"
+  ]
+}
